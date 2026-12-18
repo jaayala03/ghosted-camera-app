@@ -20,7 +20,7 @@ chmod +x "$APPDIR/AppRun"
 
 TOOL=build/appimagetool
 if [ ! -x "$TOOL" ]; then
-  curl -fsSL -o "$TOOL" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+  curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$TOOL" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
   chmod +x "$TOOL"
 fi
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" "$APPDIR" "dist/Ghosted-$VERSION-Linux-x86_64.AppImage"
