@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ghosted
+GenericName=Virtual camera effects
+Comment=Vanish from your video calls
+Comment[es]=Desaparece de tus videollamadas
+Exec=Ghosted
+Icon=ghosted
+Categories=AudioVideo;Video;
+Terminal=false

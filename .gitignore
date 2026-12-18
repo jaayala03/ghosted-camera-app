@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Downloaded models (scripts/download_models.py)
+models/
+
+# User data from older versions (now stored in the user's app data folder)
+config.json
+background.png
+background.json
+
+# Build output
+build/
+dist/
+packaging/vendor/
+*.AppImage
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
