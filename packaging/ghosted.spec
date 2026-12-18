@@ -36,7 +36,7 @@ a = Analysis(
               "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtPdf", "PySide6.QtCharts", "PySide6.QtDataVisualization",
               "PySide6.QtMultimedia", "PySide6.QtBluetooth", "PySide6.QtNetworkAuth", "PySide6.QtSql", "jax", "torch",
               "tensorflow", "sentencepiece"],
-    noarchive=False,
+    noarchive=False,  # True breaks PySide6 (shiboken reads module sources through linecache)
 )
 # Unused heavy libraries: FFmpeg video I/O, software OpenGL, Qt Quick/QML/PDF and Qt translations we don't ship.
 DROP = ("opencv_videoio_ffmpeg", "opengl32sw", "Qt6Quick", "Qt6Qml", "Qt6Pdf", "Qt6VirtualKeyboard", "Qt6OpenGL",

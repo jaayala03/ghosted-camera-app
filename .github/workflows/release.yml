@@ -50,8 +50,19 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           if [ "${{ matrix.name }}" = "windows" ]; then
-            # A bootloader compiled here avoids antivirus false positives on the shared prebuilt one.
-            PYINSTALLER_COMPILE_BOOTLOADER=1 pip install --no-binary pyinstaller pyinstaller==6.22.3
+            # Compile PyInstaller's bootloader here: antivirus heuristics flag the shared prebuilt one.
+            pip download --no-binary :all: --no-deps pyinstaller==6.22.3 -d build/pyi-src
+            tar -xzf build/pyi-src/pyinstaller-6.22.3.tar.gz -C build/pyi-src
+            rm -f build/pyi-src/pyinstaller-6.22.3/PyInstaller/bootloader/Windows-64bit-intel/*.exe
+            (cd build/pyi-src/pyinstaller-6.22.3/bootloader && python ./waf all --target-arch=64bit)
+            pip install ./build/pyi-src/pyinstaller-6.22.3
+            python - <<'PY'
+          import pathlib, PyInstaller, time
+          exe = pathlib.Path(PyInstaller.__file__).parent / "bootloader/Windows-64bit-intel/runw.exe"
+          age = time.time() - exe.stat().st_mtime
+          print(exe, exe.stat().st_size, f"built {age:.0f}s ago")
+          assert age < 3600, "the bootloader was not compiled in this run"
+          PY
           else
             pip install pyinstaller==6.22.3
           fi
