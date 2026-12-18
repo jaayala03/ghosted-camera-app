@@ -11,6 +11,7 @@ import os
 import random
 import threading
 import time
+from collections import deque
 from enum import Enum
 
 import cv2
@@ -112,6 +113,7 @@ class VideoEngine(QThread):
 
     CAPTURE_DELAY = 5.0
     CAPTURE_FRAMES = 20
+    HISTORY_SECONDS = 5.0
 
     def __init__(self, cam_index: int, cam_name: str, width: int, height: int, fps: int, mirror: bool, virtual_cam: bool) -> None:
         super().__init__()
@@ -140,6 +142,8 @@ class VideoEngine(QThread):
         self._auto_to: np.ndarray | None = None
         self._auto_fade = 1.0
         self._auto_shown: np.ndarray | None = None
+        # Last seconds of output (JPEG), for the effects that replay them (security loop, worst face).
+        self._history: deque[tuple[float, bytes]] = deque(maxlen=int(self.HISTORY_SECONDS * max(fps, 15)))
 
     def _next_effect(self) -> str:
         if self.effect_key != "random":
@@ -319,6 +323,8 @@ class VideoEngine(QThread):
             for cmd in effect_cmds:
                 if cmd == "vanish" and self.state in (State.LIVE, State.RETURNING):
                     fx = effects.create(self._next_effect())
+                    if getattr(fx, "needs_history", False):
+                        fx.history = list(self._history)
                     fx.start("out", mask_v, self.effect_seconds)
                     prop_layer = self._make_prop(frame_v, mask_v, getattr(fx, "prop_key", None))
                     self.state = State.VANISHING
@@ -365,6 +371,13 @@ class VideoEngine(QThread):
                             self.state = State.LIVE
                             prop_layer = None
                             self._planned = None  # random: the next one will be different
+
+            if self.state == State.LIVE and live and effects.needs_history(self._next_effect()):
+                ok_j, jpg = cv2.imencode(".jpg", out_v, [cv2.IMWRITE_JPEG_QUALITY, 90])
+                if ok_j:
+                    self._history.append((now, jpg.tobytes()))
+            elif self.state == State.LIVE and live and self._history:
+                self._history.clear()
 
             # ---------------- background capture
             preview = out_v

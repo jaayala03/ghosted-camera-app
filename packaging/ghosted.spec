@@ -15,6 +15,8 @@ datas = [
     (str(ROOT / "LICENSE"), "."),
     (str(ROOT / "THIRD_PARTY_NOTICES.md"), "."),
 ]
+# Face/eye detectors used by the "worst face" prank.
+datas += collect_data_files("cv2", includes=["data/haarcascade_frontalface_default.xml", "data/haarcascade_eye.xml"])
 datas += collect_data_files("mediapipe", excludes=["**/*.py", "**/testdata/**", "**/examples/**"])
 binaries = collect_dynamic_libs("mediapipe") + collect_dynamic_libs("vosk")
 

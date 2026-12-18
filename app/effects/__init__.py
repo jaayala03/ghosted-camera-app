@@ -13,6 +13,7 @@ from .movie import BurnEffect, CartoonEffect, CloakEffect, FlashEffect, TimeTrai
 from .pop import BagEffect, MilkEffect
 from .portal import PortalEffect
 from .prank import LagEffect, VhsEffect
+from .prank2 import AwkwardEffect, CameraOffEffect, ClonesEffect, LoopEffect, TinyEffect
 from .shatter import BlockBreakEffect, EliminatedEffect, FreezeEffect
 from .smoke import SmokeEffect
 
@@ -42,6 +43,11 @@ EFFECTS = {
     # Pranks
     "lag": ("My internet dropped", LagEffect, 4.0),
     "vhs": ("VHS rewind", VhsEffect, 2.6),
+    "loop": ("Security loop", LoopEffect, 1.0),
+    "awkward": ("Frozen on your worst face", AwkwardEffect, 4.0),
+    "camoff": ("Fake camera off", CameraOffEffect, 3.0),
+    "clones": ("Clones", ClonesEffect, 3.0),
+    "tiny": ("Tiny as an ant", TinyEffect, 4.5),
 }
 
 register({
@@ -66,6 +72,11 @@ register({
     "Cartoon escape": "Huida de dibujos animados",
     "My internet dropped": "Se me cayó el internet",
     "VHS rewind": "Rebobinado VHS",
+    "Security loop": "Bucle de vigilancia",
+    "Frozen on your worst face": "Congelado en tu peor cara",
+    "Fake camera off": "Cámara apagada falsa",
+    "Clones": "Clones",
+    "Tiny as an ant": "Diminuto como una hormiga",
     "Classics": "Clásicos",
     "Video games": "Videojuegos",
     "Movies": "Películas",
@@ -77,7 +88,7 @@ CATEGORIES = [
     ("Classics", ["matrix", "portal", "dust", "beam", "smoke", "glitch", "milk", "bag"]),
     ("Video games", ["gameover", "blocks", "eliminated", "blockbreak"]),
     ("Movies", ["ufo", "flash", "cloak", "timetrail", "burn", "freeze", "cartoon"]),
-    ("Pranks", ["lag", "vhs"]),
+    ("Pranks", ["lag", "awkward", "loop", "camoff", "vhs", "clones", "tiny"]),
 ]
 
 
@@ -88,6 +99,12 @@ def create(key: str):
     fx = cls()
     fx.key = key
     return fx
+
+
+def needs_history(key: str) -> bool:
+    """Whether the effect replays the last seconds of video (the engine then records them)."""
+    entry = EFFECTS.get(key)
+    return bool(entry and getattr(entry[1], "needs_history", False))
 
 
 def recommended_seconds(key: str) -> float:

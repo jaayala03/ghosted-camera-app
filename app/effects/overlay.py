@@ -94,7 +94,7 @@ def text(img, s: str, px: int, cx: int, cy: int, color=(255, 255, 255), opacity=
 
 
 def box(img, x0, y0, x1, y1, color, opacity, radius=10):
-    """Caja redondeada semitransparente. Modifica img."""
+    """Translucent rounded box. Modifies img."""
     H, W = img.shape[:2]
     x0, y0, x1, y1 = int(max(0, x0)), int(max(0, y0)), int(min(W, x1)), int(min(H, y1))
     if x1 <= x0 or y1 <= y0 or opacity <= 0:
@@ -123,7 +123,7 @@ def spinner(img, cx: int, cy: int, r: int, t: float, color=(255, 255, 255), opac
 
 # ---------------------------------------------------------------- image
 def noise(h: int, w: int, rng, scale: int = 16, octaves: int = 3) -> np.ndarray:
-    """Ruido suave 0..1 (float32)."""
+    """Smooth noise 0..1 (float32)."""
     acc = np.zeros((h, w), np.float32)
     amp, tot = 1.0, 0.0
     for o in range(octaves):

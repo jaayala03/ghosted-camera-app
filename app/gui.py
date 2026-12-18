@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import backgrounds as bg_presets
-from . import brand, effects, i18n, vcam
+from . import brand, effects, i18n, updater, vcam
 from .config import ASSETS_DIR, VOSK_MODELS, Config
 from .devices import list_cameras, list_microphones
 from .engine import OUT_H, OUT_W, VideoEngine, to_qimage
@@ -158,6 +158,19 @@ i18n.register({
     "Support": "Soporte",
     "Free and open source under the {lic} license.": "Libre y de código abierto bajo la licencia {lic}.",
     "Close": "Cerrar",
+    "Ghosted {v} is available.": "Ghosted {v} está disponible.",
+    "Update now": "Actualizar ahora",
+    "Download": "Descargar",
+    "What's new": "Novedades",
+    "Skip this version": "Omitir esta versión",
+    "Downloading update… {p}%": "Descargando actualización… {p}%",
+    "Installing… Ghosted will reopen by itself.": "Instalando… Ghosted se abrirá de nuevo solo.",
+    "Update failed: {e}": "No se pudo actualizar: {e}",
+    "You have the latest version ({v}).": "Tienes la última versión ({v}).",
+    "Could not check for updates: {e}": "No se pudo buscar actualizaciones: {e}",
+    "Updates": "Actualizaciones",
+    "Check for updates automatically": "Buscar actualizaciones automáticamente",
+    "Check now": "Buscar ahora",
 })
 
 # Palette
@@ -177,6 +190,8 @@ QMainWindow, QWidget#root, QDialog {{ background: {BG}; }}
 QScrollArea, QScrollArea > QWidget > QWidget, QStackedWidget {{ background: transparent; border: none; }}
 QFrame#panel {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 16px; }}
 QFrame#bar {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 14px; }}
+QFrame#updateBar {{ background: rgba(139, 92, 246, 38); border: 1px solid rgba(139, 92, 246, 128); border-radius: 12px; }}
+QFrame#updateBar QLabel {{ background: transparent; }}
 QLabel#appName {{ font-size: 15pt; font-weight: 700; }}
 QLabel#tagline {{ color: {MUTED}; font-size: 9pt; }}
 QLabel#section {{ color: {TEXT}; font-size: 10.5pt; font-weight: 600; }}
@@ -248,7 +263,8 @@ FX_SHORT = {
     "glitch": "Glitch", "milk": "Milk carton", "bag": "Paper bag", "gameover": "Game Over", "blocks": "Falling blocks",
     "eliminated": "Eliminated", "blockbreak": "Block break", "ufo": "UFO", "flash": "Flash", "cloak": "Camouflage",
     "timetrail": "Fire trail", "burn": "Burning photo", "freeze": "Frozen", "cartoon": "Cartoon escape",
-    "lag": "Internet dropped", "vhs": "VHS rewind", "random": "Random",
+    "lag": "Internet dropped", "vhs": "VHS rewind", "loop": "Security loop", "awkward": "Worst face",
+    "camoff": "Camera off", "clones": "Clones", "tiny": "Tiny", "random": "Random",
 }
 FX_DESC = {
     "matrix": "You disintegrate into green ones and zeros that fall like code rain.",
@@ -272,6 +288,13 @@ FX_DESC = {
     "cartoon": "You squash, stretch and zoom off sideways, leaving a dust cloud shaped like you.",
     "lag": "You freeze, the image pixelates, a loading spinner shows… and when it's back, you're gone. Looks real.",
     "vhs": "Tape interference and you rewind out of the shot in jerky fast reverse.",
+    "loop": "The last seconds of you play on a seamless loop: leave and the call still sees you there, "
+            "nodding along. Stay in the shot a few seconds before using it.",
+    "awkward": "The image freezes on your most awkward face of the last seconds (mid-blink or mid-word), "
+               "then you're gone as if the connection dropped.",
+    "camoff": "A «Camera battery low» notice, a flicker, and your camera turns off. A clean way out.",
+    "clones": "You split into three copies of yourself that copy your moves and run off in different directions.",
+    "tiny": "You shrink to the size of an ant, keep talking for a moment, and hop out of the shot.",
     "random": "A different effect every time. With «Automatic» background, the scenery changes with it.",
 }
 i18n.register({
@@ -300,6 +323,14 @@ i18n.register({
     FX_DESC["cartoon"]: "Te encoges, te estiras y sales disparado de lado dejando una nube de polvo con tu forma.",
     FX_DESC["lag"]: "Te congelas, la imagen se pixela, sale el círculo de carga… y cuando vuelve, ya no estás. Parece real.",
     FX_DESC["vhs"]: "Interferencias de cinta y rebobinas fuera del cuadro a tirones.",
+    "Security loop": "Bucle de vigilancia", "Worst face": "Peor cara", "Camera off": "Cámara apagada", "Tiny": "Diminuto",
+    FX_DESC["loop"]: "Los últimos segundos se repiten en un bucle sin cortes: te vas y en la llamada sigues ahí, "
+                     "asintiendo. Quédate unos segundos en cámara antes de usarlo.",
+    FX_DESC["awkward"]: "La imagen se congela en tu cara más rara de los últimos segundos (a medio parpadeo o a media "
+                        "palabra) y luego desapareces como si se cayera la conexión.",
+    FX_DESC["camoff"]: "Aviso de «Batería de la cámara baja», un parpadeo y tu cámara se apaga. Una salida limpia.",
+    FX_DESC["clones"]: "Te divides en tres copias de ti que imitan tus movimientos y salen corriendo en direcciones distintas.",
+    FX_DESC["tiny"]: "Te encoges hasta el tamaño de una hormiga, sigues hablando un momento y sales dando saltitos.",
     FX_DESC["random"]: "Un efecto distinto cada vez. Con fondo «Automático», el escenario cambia con él.",
 })
 BG_SHORT = {"real": "Real", "blur": "Blurred", "auto": "Automatic", "image": "Your image"}
@@ -327,6 +358,10 @@ class Bridge(QObject):
     error = Signal(str)
     level = Signal(float)
     preset_ready = Signal(str, object)
+    update_found = Signal(object, bool)  # Release | None, manual
+    update_failed = Signal(str, bool)
+    update_progress = Signal(float)
+    update_ready = Signal(object)
 
 
 class NoWheel(QObject):
@@ -884,6 +919,52 @@ def mosaic(imgs: list[QImage], w: int = 320, h: int = 180) -> QImage:
     return out
 
 
+def prank_thumb(kind: str, w: int = 320, h: int = 180) -> QImage:
+    """Thumbnails for the pranks that use the real room (drawn with QPainter, no Unicode symbols)."""
+    img = QImage(w, h, QImage.Format.Format_RGB32)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    g = QLinearGradient(0, 0, w, h)
+    g.setColorAt(0, QColor("#2a2f3d"))
+    g.setColorAt(1, QColor("#191c25"))
+    p.fillRect(0, 0, w, h, QBrush(g))
+    c = QPointF(w / 2, h / 2)
+    white = QColor("#e7e9f0")
+    if kind == "loop":
+        pen = QPen(QColor(CYAN), 9)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.drawArc(QRectF(c.x() - 42, c.y() - 42, 84, 84), 120 * 16, 290 * 16)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(CYAN))
+        tip = QPointF(c.x() - 21, c.y() - 36)
+        p.drawPolygon([tip + QPointF(-14, -12), tip + QPointF(14, -4), tip + QPointF(-4, 16)])
+    elif kind == "awkward":
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#f2c48d"))
+        p.drawEllipse(c, 46, 52)
+        pen = QPen(QColor("#3b2a1e"), 5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.drawLine(QPointF(c.x() - 24, c.y() - 10), QPointF(c.x() - 8, c.y() - 7))  # half-closed eyes
+        p.drawLine(QPointF(c.x() + 8, c.y() - 7), QPointF(c.x() + 24, c.y() - 12))
+        p.setBrush(QColor("#5a2a22"))
+        p.drawEllipse(QPointF(c.x() + 4, c.y() + 24), 11, 15)  # mouth mid-word
+    elif kind == "camoff":
+        p.fillRect(0, 0, w, h, QColor("#202124"))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#54607a"))
+        p.drawEllipse(c, 44, 44)
+        p.setBrush(QColor("#b6bed0"))
+        p.drawEllipse(QPointF(c.x(), c.y() - 10), 16, 16)
+        path = QPainterPath()
+        path.addEllipse(c, 43, 43)
+        p.setClipPath(path)
+        p.drawEllipse(QPointF(c.x(), c.y() + 34), 30, 26)
+    p.end()
+    return img
+
+
 def lan_thumb(w: int = 320, h: int = 180) -> QImage:
     """Thumbnail for the "internet dropped" effect: pixelated image with a loading circle."""
     img = QImage(w, h, QImage.Format.Format_RGB32)
@@ -952,6 +1033,18 @@ class AboutDialog(QDialog):
         lic = QLabel(tr("Free and open source under the {lic} license.").format(lic=brand.LICENSE), objectName="muted")
         lic.setWordWrap(True)
         v.addWidget(lic)
+        v.addSpacing(10)
+        v.addWidget(QLabel(tr("Updates"), objectName="field"))
+        upd = QHBoxLayout()
+        self.auto_upd = Toggle(tr("Check for updates automatically"))
+        self.auto_upd.setChecked(parent.cfg.check_updates)
+        self.auto_upd.toggled.connect(lambda on: parent._set_auto_updates(on))
+        now = QPushButton(tr("Check now"), objectName="chipBtn")
+        now.setCursor(Qt.CursorShape.PointingHandCursor)
+        now.clicked.connect(lambda: (self.accept(), parent._check_updates(manual=True)))
+        upd.addWidget(self.auto_upd, 1)
+        upd.addWidget(now)
+        v.addLayout(upd)
         v.addSpacing(12)
         close = QPushButton(tr("Close"))
         close.clicked.connect(self.accept)
@@ -1068,6 +1161,42 @@ class MainWindow(QMainWindow):
 
         left = QVBoxLayout()
         left.setSpacing(12)
+        # Update notice (hidden until a new release is found).
+        self.update_bar = QFrame(objectName="updateBar")
+        ub = QHBoxLayout(self.update_bar)
+        ub.setContentsMargins(14, 8, 10, 8)
+        ub.setSpacing(8)
+        self.update_lbl = QLabel()
+        self.update_prog = QProgressBar()
+        self.update_prog.setRange(0, 100)
+        self.update_prog.setTextVisible(False)
+        self.update_prog.setFixedWidth(120)
+        self.update_prog.hide()
+        self.update_btn = QPushButton(objectName="chipBtn")
+        self.update_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.update_btn.setStyleSheet(f"QPushButton {{ background: {GRAD}; color: white; border: none; }}")
+        self.update_notes = QPushButton(tr("What's new"), objectName="ghost")
+        self.update_skip = QPushButton(tr("Skip this version"), objectName="ghost")
+        for b in (self.update_notes, self.update_skip):
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+        ub.addWidget(self.update_lbl, 1)
+        ub.addWidget(self.update_prog)
+        ub.addWidget(self.update_notes)
+        ub.addWidget(self.update_skip)
+        ub.addWidget(self.update_btn)
+        self.update_bar.hide()
+        self._release = None
+        self.update_btn.clicked.connect(self._update_now)
+        self.update_notes.clicked.connect(lambda: self._release and open_url(self._release.page_url))
+        self.update_skip.clicked.connect(self._skip_update)
+        self.bridge.update_found.connect(self._on_update_found)
+        self.bridge.update_failed.connect(self._on_update_failed)
+        self.bridge.update_progress.connect(
+            lambda f: (self.update_prog.setValue(int(f * 100)),
+                       self.update_lbl.setText(tr("Downloading update… {p}%").format(p=int(f * 100))))
+        )
+        self.bridge.update_ready.connect(self._on_update_ready)
+        left.addWidget(self.update_bar)
         left.addWidget(self.preview, 1)
         left.addWidget(bar)
         left.addLayout(status)
@@ -1086,6 +1215,8 @@ class MainWindow(QMainWindow):
             self.fx_grid.tiles[k].setToolTip(tr(n))
         self.fx_grid.set_value(self.cfg.effect_key)
         self.fx_grid.tiles["lag"].set_image(lan_thumb())
+        for k in ("loop", "awkward", "camoff"):
+            self.fx_grid.tiles[k].set_image(prank_thumb(k))
         self.fx_desc = QLabel(objectName="desc")
         self.fx_desc.setWordWrap(True)
         self.dur = QSlider(Qt.Orientation.Horizontal)
@@ -1315,6 +1446,92 @@ class MainWindow(QMainWindow):
         self._apply_durations()
         self._restart_engine()
         self._restart_listener()
+        if self.cfg.check_updates:
+            QTimer.singleShot(4000, lambda: self._check_updates(manual=False))
+
+    # ------------------------------------------------------------------ updates
+    def _set_auto_updates(self, on: bool) -> None:
+        self.cfg.check_updates = on
+        self._save()
+
+    def _check_updates(self, manual: bool) -> None:
+        def run() -> None:
+            try:
+                self.bridge.update_found.emit(updater.check(), manual)
+            except Exception as e:  # noqa: BLE001
+                self.bridge.update_failed.emit(str(e), manual)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _on_update_found(self, rel, manual: bool) -> None:
+        if self._shut:
+            return
+        if rel is None:
+            if manual:
+                self._log(tr("You have the latest version ({v}).").format(v=brand.VERSION), "ok")
+            return
+        if rel.version == self.cfg.skip_version and not manual:
+            return
+        self._release = rel
+        self.update_lbl.setText(tr("Ghosted {v} is available.").format(v=rel.version))
+        self.update_btn.setText(tr("Update now") if rel.asset_url else tr("Download"))
+        for w in (self.update_btn, self.update_notes, self.update_skip):
+            w.setEnabled(True)
+            w.show()
+        self.update_prog.hide()
+        self.update_bar.show()
+
+    def _on_update_failed(self, err: str, manual: bool) -> None:
+        if self._release is not None and not self.update_btn.isEnabled():  # failed while downloading
+            self.update_lbl.setText(tr("Update failed: {e}").format(e=err))
+            self.update_prog.hide()
+            for w in (self.update_btn, self.update_notes, self.update_skip):
+                w.setEnabled(True)
+                w.show()
+        elif manual:
+            self._log(tr("Could not check for updates: {e}").format(e=err), "warn")
+
+    def _skip_update(self) -> None:
+        if self._release:
+            self.cfg.skip_version = self._release.version
+            self._save()
+        self.update_bar.hide()
+
+    def _update_now(self) -> None:
+        rel = self._release
+        if rel is None:
+            return
+        if not rel.asset_url:
+            open_url(rel.page_url)
+            return
+        self.update_btn.setEnabled(False)
+        self.update_skip.hide()
+        self.update_notes.hide()
+        self.update_prog.setValue(0)
+        self.update_prog.show()
+
+        def run() -> None:
+            try:
+                path = updater.download(rel, lambda f: self.bridge.update_progress.emit(f))
+                self.bridge.update_ready.emit(path)
+            except Exception as e:  # noqa: BLE001
+                self.bridge.update_failed.emit(str(e), True)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _on_update_ready(self, path) -> None:
+        self.update_lbl.setText(tr("Installing… Ghosted will reopen by itself."))
+        self.update_prog.hide()
+        try:
+            self._shutdown()  # releases the camera before the installer replaces the files
+            updater.install(path)
+        except Exception as e:  # noqa: BLE001
+            self.update_lbl.setText(tr("Update failed: {e}").format(e=e))
+            self._shut = False  # keep working with the current version
+            self._restart_engine()
+            self._restart_listener()
+            return
+        QApplication.quit()
 
     # ------------------------------------------------------------------ language
     def _on_language(self) -> None:

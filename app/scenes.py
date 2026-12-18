@@ -48,7 +48,7 @@ def _glow(layer, sigma, gain):
 
 # ---------------------------------------------------------------- video games
 def arcade(w, h):
-    """Ciudad de noche en pixel art."""
+    """Pixel-art city at night."""
     px = 8
     sw, sh = w // px, h // px
     rng = np.random.default_rng(101)

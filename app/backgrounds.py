@@ -88,12 +88,17 @@ EFFECT_THEME = {
     "cartoon": "toon",
     "lag": None,
     "vhs": "retro",
+    "loop": None,
+    "awkward": None,
+    "camoff": None,
+    "clones": "scifi",
+    "tiny": "jungle",
 }
 
 
 # ---------------------------------------------------------------- utilities
 def _fbm(w: int, h: int, seed: int, octaves: int = 5, base: int = 4) -> np.ndarray:
-    """Ruido fractal suave en [0, 1]."""
+    """Smooth fractal noise in [0, 1]."""
     rng = np.random.default_rng(seed)
     acc = np.zeros((h, w), np.float32)
     amp, tot = 1.0, 0.0
@@ -174,7 +179,7 @@ def _matrix(w: int, h: int) -> np.ndarray:
 
 # ---------------------------------------------------------------- themed
 def _nebula(w: int, h: int) -> np.ndarray:
-    """Espacio profundo morado (Portal)."""
+    """Deep purple space (Portal)."""
     x, y = _grid(w, h)
     img = _lerp((40, 8, 14), (70, 14, 26), y)  # BGR: night blue → purple
     c1 = _fbm(w, h, 21, 6, 3) ** 2.2

@@ -21,17 +21,23 @@ It works as a virtual camera: everything others see goes through Ghosted. Everyt
 
 ## Features
 
-- **21 vanish effects**, each with a matching background:
+- **26 vanish effects**, each with a matching background:
   - *Classics:* Matrix code rain, portal, golden dust, teleport, ninja smoke, glitch, milk carton, paper bag.
   - *Video games:* Game Over, falling blocks, eliminated, block break.
   - *Movies:* UFO abduction, flash, camouflage, fire trail, burning photo, frozen, cartoon escape.
-  - *Pranks:* "internet dropped" (looks like a real connection problem) and VHS rewind.
+  - *Pranks:*
+    - "Internet dropped": looks like a real connection problem.
+    - "Worst face": the image freezes on your most awkward face of the last seconds.
+    - "Security loop": the last seconds of you replay in a seamless loop, so you can leave while the call still sees you.
+    - "Fake camera off": a low-battery notice, a flicker, and the camera turns off.
+    - VHS rewind, clones, and tiny as an ant.
   - Or *Random*: a different effect every time.
 - **Voice activation, offline.** Say "see you" to vanish and "I'm back" to return. You choose the phrases, in English or Spanish.
 - **Backgrounds.** Your real room (the empty room shows when you vanish), blur, 20 built-in scenes, your own image, or *Automatic*, which matches the scene to the effect.
 - **Better image.** Auto lighting, fill light when backlit, sharpening, and auto framing that follows you like a camera operator.
 - **Shortcuts.** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> to vanish and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> to come back, from any app, or <kbd>F9</kbd>/<kbd>F10</kbd> inside Ghosted.
 - **English and Spanish.** The app uses your system language and lets you switch.
+- **Automatic updates.** Ghosted tells you when a new version is out and installs it with one click, without uninstalling (Windows installer and Linux AppImage). You can turn the check off in *About*.
 
 ## Getting started
 

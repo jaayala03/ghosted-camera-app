@@ -8,7 +8,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPixmap, QRadialGradient
 
 APP_NAME = "Ghosted"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 TAGLINE = "Vanish from your video calls"  # translated with i18n in the UI
 AUTHOR = "jaayala03dev"
 AUTHOR_GITHUB = "https://github.com/jaayala03"
@@ -21,7 +21,7 @@ CYAN = "#22d3ee"
 
 
 def _silhouette(s: float) -> QPainterPath:
-    """Busto: cabeza + hombros."""
+    """Bust: head + shoulders."""
     p = QPainterPath()
     p.addEllipse(QPointF(s * 0.44, s * 0.38), s * 0.15, s * 0.16)
     body = QPainterPath()

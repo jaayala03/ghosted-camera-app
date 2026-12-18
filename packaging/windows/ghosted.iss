@@ -53,8 +53,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#Root}\dist\Ghosted\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#Root}\packaging\vendor\unitycapture\UnityCaptureFilter64.dll"; DestDir: "{app}\driver"; Flags: ignoreversion
-Source: "{#Root}\packaging\vendor\unitycapture\UnityCaptureFilter32.dll"; DestDir: "{app}\driver"; Flags: ignoreversion
+Source: "{#Root}\packaging\vendor\unitycapture\UnityCaptureFilter64.dll"; DestDir: "{app}\driver"; Flags: onlyifdoesntexist uninsrestartdelete
+Source: "{#Root}\packaging\vendor\unitycapture\UnityCaptureFilter32.dll"; DestDir: "{app}\driver"; Flags: onlyifdoesntexist uninsrestartdelete
 Source: "{#Root}\packaging\windows\UnityCapture-LICENSE.txt"; DestDir: "{app}\driver"; Flags: ignoreversion
 
 [Icons]
@@ -67,7 +67,15 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\Ghosted.exe"; Tasks: desktopi
 Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\driver\UnityCaptureFilter64.dll"" ""/i:UnityCaptureName={#CamName}"""; StatusMsg: "{cm:RegisterCam}"; Flags: runhidden waituntilterminated
 Filename: "{syswow64}\regsvr32.exe"; Parameters: "/s ""{app}\driver\UnityCaptureFilter32.dll"" ""/i:UnityCaptureName={#CamName}"""; StatusMsg: "{cm:RegisterCam}"; Flags: runhidden waituntilterminated
 Filename: "{app}\Ghosted.exe"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
+; In-app updates run the installer with /SILENT /RELAUNCH=1: reopen Ghosted as the normal user when done.
+Filename: "{app}\Ghosted.exe"; Flags: nowait runasoriginaluser; Check: WantRelaunch
 
 [UninstallRun]
 Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\driver\UnityCaptureFilter64.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "UnregCam64"
 Filename: "{syswow64}\regsvr32.exe"; Parameters: "/u /s ""{app}\driver\UnityCaptureFilter32.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "UnregCam32"
+
+[Code]
+function WantRelaunch: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;

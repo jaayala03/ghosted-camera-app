@@ -93,6 +93,8 @@ class Config:
     return_seconds: float = 2.5
     hotkey_exit: str = "ctrl+alt+v"
     hotkey_return: str = "ctrl+alt+r"
+    check_updates: bool = True  # look for a new release on GitHub at startup
+    skip_version: str = ""  # a release the user chose to skip
 
     @classmethod
     def load(cls) -> "Config":
