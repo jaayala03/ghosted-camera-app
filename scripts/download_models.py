@@ -1,4 +1,4 @@
-"""Download the models Ghosted needs into ./models (person segmentation + offline speech recognition)."""
+"""Download the models Ghosted needs into ./models (person segmentation, gestures and offline speech recognition)."""
 from __future__ import annotations
 
 import io
@@ -10,10 +10,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "models"
 
-SEGMENTER = (
-    "selfie_segmenter.tflite",
-    "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite",
-)
+MEDIAPIPE = "https://storage.googleapis.com/mediapipe-models/"
+FILES = [
+    ("selfie_segmenter.tflite", MEDIAPIPE + "image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite"),
+    ("gesture_recognizer.task", MEDIAPIPE + "gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task"),
+    ("blaze_face_short_range.tflite", MEDIAPIPE + "face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"),
+]
 VOSK = [
     ("vosk-model-small-en-us-0.15", "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"),
     ("vosk-model-small-es-0.42", "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip"),
@@ -29,9 +31,9 @@ def fetch(url: str) -> bytes:
 
 def main() -> int:
     MODELS.mkdir(exist_ok=True)
-    name, url = SEGMENTER
-    if not (MODELS / name).exists():
-        (MODELS / name).write_bytes(fetch(url))
+    for name, url in FILES:
+        if not (MODELS / name).exists():
+            (MODELS / name).write_bytes(fetch(url))
     for name, url in VOSK:
         if (MODELS / name).is_dir():
             continue

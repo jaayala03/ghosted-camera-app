@@ -110,6 +110,7 @@ class VideoEngine(QThread):
     countdown = Signal(float)
     background_changed = Signal(object)
     message = Signal(str, str)
+    effect_started = Signal(str, str, float)  # effect, "out" | "in", seconds
 
     CAPTURE_DELAY = 5.0
     CAPTURE_FRAMES = 20
@@ -138,6 +139,9 @@ class VideoEngine(QThread):
         self.blur_strength = 6.0
         self.enhancer = Enhancer()
         self.preview_on = True  # False while the window is hidden (saves the image conversion)
+        self.gestures = None  # gestures.GestureWatcher that gets the camera frames
+        self.want_history = False  # a favorite effect replays the last seconds
+        self._override: str | None = None  # effect of a favorite, instead of the selected one
         self.recorder = None  # clips.ClipRecorder that gets the output frames
         self.call_active: bool | None = None  # an app is using the virtual camera (None = unknown)
         self._planned: str | None = None  # next effect if "random" (for the automatic background)
@@ -174,8 +178,9 @@ class VideoEngine(QThread):
             self._auto_shown = self._auto_to
         return self._auto_shown
 
-    def vanish(self) -> None:
-        self._cmd.append("vanish")
+    def vanish(self, key: str | None = None) -> None:
+        """key: a specific effect (favorites) instead of the selected one."""
+        self._cmd.append(f"vanish:{key}" if key in effects.EFFECTS else "vanish")
 
     def come_back(self) -> None:
         self._cmd.append("return")
@@ -274,6 +279,9 @@ class VideoEngine(QThread):
             last = now
             fps_avg = 0.92 * fps_avg + 0.08 * (1.0 / max(dt, 1e-3))
 
+            if self.gestures is not None:
+                self.gestures.push(raw)
+
             # ---------------- sensor
             mask_s = seg(raw, mask_size)
             mk("seg")
@@ -286,7 +294,7 @@ class VideoEngine(QThread):
                 elif cmd == "clear":
                     bgm = BackgroundModel()
                     self._emit_bg(bgm)
-                elif cmd in ("vanish", "return"):
+                elif cmd == "return" or cmd.startswith("vanish"):
                     effect_cmds.append(cmd)  # applied in the view already
             if self.state in (State.LIVE, State.GONE, State.CAPTURING):
                 bgm.update(raw, mask_s)
@@ -325,19 +333,23 @@ class VideoEngine(QThread):
 
             # ---------------- effect commands
             for cmd in effect_cmds:
-                if cmd == "vanish" and self.state in (State.LIVE, State.RETURNING):
-                    fx = effects.create(self._next_effect())
+                if cmd.startswith("vanish") and self.state in (State.LIVE, State.RETURNING):
+                    self._override = cmd.partition(":")[2] or None
+                    fx = effects.create(self._override or self._next_effect())
+                    secs = effects.recommended_seconds(fx.key) if self._override else self.effect_seconds
                     if getattr(fx, "needs_history", False):
                         fx.history = list(self._history)
-                    fx.start("out", mask_v, self.effect_seconds)
+                    fx.start("out", mask_v, secs)
+                    self.effect_started.emit(fx.key, "out", secs)
                     prop_layer = self._make_prop(frame_v, mask_v, getattr(fx, "prop_key", None))
                     self.state = State.VANISHING
                     self.message.emit(tr("Effect: {name}").format(name=tr(effects.EFFECTS[fx.key][0])), "ok")
                 elif cmd == "return" and self.state in (State.GONE, State.VANISHING):
                     # If you turned into an object, you come back with the same effect (to undo it).
-                    if self.effect_key not in ("random", fx.key) and prop_layer is None:
+                    if self._override is None and self.effect_key not in ("random", fx.key) and prop_layer is None:
                         fx = effects.create(self.effect_key)
                     fx.start("in", mask_v, self.return_seconds)
+                    self.effect_started.emit(fx.key, "in", self.return_seconds)
                     self.state = State.RETURNING
 
             # ---------------- light
@@ -376,7 +388,7 @@ class VideoEngine(QThread):
                             prop_layer = None
                             self._planned = None  # random: the next one will be different
 
-            if self.state == State.LIVE and live and effects.needs_history(self._next_effect()):
+            if self.state == State.LIVE and live and (self.want_history or effects.needs_history(self._next_effect())):
                 ok_j, jpg = cv2.imencode(".jpg", out_v, [cv2.IMWRITE_JPEG_QUALITY, 90])
                 if ok_j:
                     self._history.append((now, jpg.tobytes()))

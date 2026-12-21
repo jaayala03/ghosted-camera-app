@@ -25,8 +25,26 @@ def normalize(text: str) -> str:
     return " ".join("".join(c if c.isalnum() else " " for c in text).split())
 
 
+def unknown_words(model, phrases: list[str]) -> list[str]:
+    """Words the recognizer can never hear because they are not in its vocabulary."""
+    accents = {"a": "á", "e": "é", "i": "í", "o": "ó", "u": "úü", "n": "ñ"}
+
+    def known(word: str) -> bool:
+        # Phrases may be written without accents ("volvi"): they match anyway.
+        forms = [word] + [word[:i] + x + word[i + 1 :] for i, c in enumerate(word) for x in accents.get(c, "")]
+        return any(model.vosk_model_find_word(f) >= 0 for f in forms)
+
+    out: list[str] = []
+    for p in phrases:
+        for w in p.lower().replace("’", "'").split():
+            w = w.strip(".,;:!?¡¿«»\"()")
+            if w and w not in out and not known(w):
+                out.append(w)
+    return out
+
+
 class PhraseListener:
-    """Thread that listens to the microphone and calls on_trigger('exit'|'return', phrase)."""
+    """Thread that listens to the microphone and calls on_trigger('exit'|'return'|'fav:<effect>', phrase)."""
 
     def __init__(
         self,
@@ -38,13 +56,17 @@ class PhraseListener:
         on_error: Callable[[str], None],
         on_level: Callable[[float], None] | None = None,
         language: str = "en",
+        favorites: list[tuple[str, str]] = (),
+        on_unknown: Callable[[list[str]], None] | None = None,
     ) -> None:
         self.model_path = VOSK_MODELS.get(language, VOSK_MODELS["en"])
         self.on_level = on_level
         self.mic_index = mic_index
-        self.phrases = [("exit", normalize(p)) for p in exit_phrases if p.strip()] + [
-            ("return", normalize(p)) for p in return_phrases if p.strip()
-        ]
+        # (kind, phrase); favorites go first: kind is "fav:<effect>".
+        pairs = [(k, p) for k, p in favorites] + [("exit", p) for p in exit_phrases] + [("return", p) for p in return_phrases]
+        self.phrases = [(k, normalize(p)) for k, p in pairs if normalize(p)]
+        self._raw = [p for _, p in pairs]
+        self.on_unknown = on_unknown
         self.on_trigger = on_trigger
         self.on_text = on_text
         self.on_error = on_error
@@ -75,6 +97,9 @@ class PhraseListener:
         except Exception as e:  # noqa: BLE001
             self.on_error(tr("Could not load speech recognition: {e}").format(e=e))
             return
+
+        if self.on_unknown is not None:
+            self.on_unknown(unknown_words(model, self._raw))
 
         rate = 16000
         audio: queue.Queue[bytes] = queue.Queue()

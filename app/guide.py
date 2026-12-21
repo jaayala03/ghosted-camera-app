@@ -41,12 +41,12 @@ register({
     "Room captured. If you were still in the shot, capture it again.":
         "Cuarto capturado. Si aún salías en el encuadre, captúralo de nuevo.",
     "Try your phrase": "Prueba tu frase",
-    "Say <b>«{out}»</b> to vanish and <b>«{back}»</b> to come back. You can change the phrases later in the Voice tab.":
-        "Di <b>«{out}»</b> para esfumarte y <b>«{back}»</b> para volver. Puedes cambiar las frases después en la pestaña Voz.",
-    "Add your phrases in the Voice tab. For now, try the buttons.":
-        "Añade tus frases en la pestaña Voz. Por ahora, prueba los botones.",
-    "Voice is off. Try the buttons, or turn it on in the Voice tab.":
-        "La voz está desactivada. Prueba los botones, o actívala en la pestaña Voz.",
+    "Say <b>«{out}»</b> to vanish and <b>«{back}»</b> to come back. You can change the phrases later in the Control tab.":
+        "Di <b>«{out}»</b> para esfumarte y <b>«{back}»</b> para volver. Puedes cambiar las frases después en la pestaña Control.",
+    "Add your phrases in the Control tab. For now, try the buttons.":
+        "Añade tus frases en la pestaña Control. Por ahora, prueba los botones.",
+    "Voice is off. Try the buttons, or turn it on in the Control tab.":
+        "La voz está desactivada. Prueba los botones, o actívala en la pestaña Control.",
     "You vanished": "Te esfumaste",
     "You came back": "Volviste",
     "Microphone level": "Nivel del micrófono",
@@ -101,12 +101,12 @@ class SetupGuide(QDialog):
 
         out, back = win.exit_box.phrases(), win.return_box.phrases()
         if not win.cfg.voice_enabled:
-            say = tr("Voice is off. Try the buttons, or turn it on in the Voice tab.")
+            say = tr("Voice is off. Try the buttons, or turn it on in the Control tab.")
         elif not (out and back):
-            say = tr("Add your phrases in the Voice tab. For now, try the buttons.")
+            say = tr("Add your phrases in the Control tab. For now, try the buttons.")
         else:
             say = tr("Say <b>«{out}»</b> to vanish and <b>«{back}»</b> to come back. "
-                     "You can change the phrases later in the Voice tab.").format(out=out[0], back=back[0])
+                     "You can change the phrases later in the Control tab.").format(out=out[0], back=back[0])
         self.pages = [
             (tr("Choose your camera"), tr("This is how others will see you. Pick the webcam you use in your calls."), self._camera_page()),
             (tr("Capture your empty room"),

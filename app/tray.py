@@ -57,6 +57,9 @@ class Tray(QSystemTrayIcon):
         self.menu.addSeparator()
         self.a_vanish = add(tr("Vanish"), lambda: win._on_trigger("exit", tr("button")))
         self.a_back = add(tr("Come back"), lambda: win._on_trigger("return", tr("button")))
+        self.in_menu = self.menu.addMenu(tr("Vanish in…"))
+        for secs in win.DELAYS:
+            self.in_menu.addAction(tr("{n} seconds").format(n=secs), lambda s=secs: win.vanish_in(s))
         self.fx_menu = self.menu.addMenu(tr("Effect"))
         self.fx_group = QActionGroup(self)
         self.fx_actions: dict[str, QAction] = {}
@@ -89,6 +92,7 @@ class Tray(QSystemTrayIcon):
     def _sync(self) -> None:
         on = self._state != "off"
         self.a_vanish.setEnabled(self._state in ("live", "returning"))
+        self.in_menu.setEnabled(self.a_vanish.isEnabled())
         self.a_back.setEnabled(self._state in ("gone", "vanishing"))
         self.a_rec.setEnabled(on)
         self.a_rec.setText(tr("Stop recording") if self.win.recording else tr("Record clip"))

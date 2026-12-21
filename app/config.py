@@ -100,6 +100,13 @@ class Config:
     clip_format: str = "mp4"  # or "gif"
     clip_watermark: bool = True
     clip_dir: str = ""  # "" = the user's Videos folder
+    favorites: list = field(default_factory=list)  # [{"effect": key, "phrase": "...", "hotkey": "Ctrl+Alt+1"}]
+    gesture_exit: str = ""  # "" = off | "palm" | "cover"
+    gesture_return: str = ""
+    auto_return: int = 0  # seconds away before coming back by itself (0 = never)
+    sounds: bool = False
+    sound_volume: int = 60  # %
+    call_audio: str = ""  # name of the virtual cable that gets microphone + sounds ("" = off)
 
     @classmethod
     def load(cls) -> "Config":

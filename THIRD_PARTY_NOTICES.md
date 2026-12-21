@@ -8,7 +8,7 @@ each under its own license. Ghosted does not modify any of them.
 | [Qt for Python (PySide6)](https://www.qt.io/qt-for-python) | User interface | LGPL-3.0 (dynamically linked; the Qt libraries ship as separate, replaceable files) |
 | [OpenCV](https://opencv.org) | Camera capture and image processing | Apache-2.0 |
 | [Pillow](https://python-pillow.org) | GIF clips | MIT-CMU |
-| [MediaPipe](https://github.com/google-ai-edge/mediapipe) and the Selfie Segmenter model | Person segmentation | Apache-2.0 |
+| [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its Selfie Segmenter, Gesture Recognizer and BlazeFace models | Person segmentation, gestures | Apache-2.0 |
 | [Vosk](https://alphacephei.com/vosk/) and the small English / Spanish models | Offline speech recognition | Apache-2.0 |
 | [NumPy](https://numpy.org) | Numerical arrays | BSD-3-Clause |
 | [python-sounddevice](https://github.com/spatialaudio/python-sounddevice) / PortAudio | Microphone input | MIT |

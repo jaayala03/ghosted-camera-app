@@ -37,6 +37,10 @@ It works as a virtual camera: everything others see goes through Ghosted. Everyt
     - VHS rewind, clones, and tiny as an ant.
   - Or *Random*: a different effect every time.
 - **Voice activation, offline.** Say "see you" to vanish and "I'm back" to return. You choose the phrases, in English or Spanish.
+- **Gestures.** When you can't talk, raise your open palm or cover your face with your hands to vanish or come back. Also offline, and off by default.
+- **Favorites.** Give any effect its own phrase or shortcut: "the aliens are here" for the UFO, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd> for the portal…
+- **Timers.** Vanish in 5 to 60 seconds, and come back by yourself after a while.
+- **Effect sounds.** Every effect has its own sound (off by default). Only you hear them, unless you [send them to the call](#sounds-in-the-call).
 - **Backgrounds.** Your real room (the empty room shows when you vanish), blur, 20 built-in scenes, your own image, or *Automatic*, which matches the scene to the effect.
 - **Better image.** Auto lighting, fill light when backlit, sharpening, and auto framing that follows you like a camera operator.
 - **Shortcuts.** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> to vanish and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> to come back, from any app, or <kbd>F9</kbd>/<kbd>F10</kbd> inside Ghosted.
@@ -78,6 +82,18 @@ Coming in a later release.
 - **Capture the empty room** (*Background → Capture background*) and step out of the shot for 5 seconds. With it, when you vanish people see your real room without you.
 - Keep the camera still. If you move it or the light changes a lot, capture the room again.
 - Pick a phrase you don't say by accident in meetings.
+- If the app says the recognizer doesn't know a word, that phrase can't work: pick other words.
+
+## Sounds in the call
+
+By default the effect sounds play on your speakers only. For the call to hear them, Ghosted mixes them with your microphone and needs a
+virtual audio cable, which is a separate driver (Ghosted doesn't include one):
+
+1. Install one, for example [VB-CABLE](https://vb-audio.com/Cable/) on Windows, and restart Ghosted.
+2. In Ghosted: *Effect → Sounds in the call*, choose the cable (*CABLE Input*).
+3. In your call, choose the other end (*CABLE Output*) as the microphone.
+
+Your voice then goes through Ghosted: if you close it or turn the camera off, the call stops hearing you.
 
 ## Build from source
 
@@ -90,7 +106,7 @@ cd ghosted-camera-app
 .venv/bin/python main.py
 ```
 
-`setup` creates the virtual environment and downloads the models (MediaPipe selfie segmenter, Vosk English and Spanish).
+`setup` creates the virtual environment and downloads the models (MediaPipe selfie segmenter, gesture recognizer and face detector, Vosk English and Spanish).
 On Windows, while developing, the app uses the OBS Virtual Camera if it is installed, or **Ghosted Camera** if you registered it with the installer.
 
 Installers are built by GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)) when a `v*` tag is pushed.
@@ -110,6 +126,8 @@ app/
   clips.py          clip recorder (MP4 / GIF)
   tray.py           icon in the notification area
   guide.py          first-run setup guide
+  gestures.py       palm and covered-face detection (MediaPipe)
+  sounds.py         synthesized effect sounds, microphone + sounds to a virtual cable
   system.py         start with the system, single instance
   speech.py         offline phrase detection (Vosk)
   i18n.py           English / Spanish

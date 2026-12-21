@@ -13,6 +13,7 @@ from PySide6.QtGui import (
     QColor,
     QDesktopServices,
     QFont,
+    QIcon,
     QImage,
     QKeySequence,
     QLinearGradient,
@@ -35,10 +36,12 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QKeySequenceEdit,
     QLabel,
     QLayout,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QProgressBar,
     QPushButton,
@@ -52,10 +55,11 @@ from PySide6.QtWidgets import (
 )
 
 from . import backgrounds as bg_presets
-from . import brand, clips, effects, i18n, system, updater, vcam
+from . import brand, clips, effects, i18n, sounds, system, updater, vcam
 from .config import ASSETS_DIR, VOSK_MODELS, Config
 from .devices import list_cameras, list_microphones
 from .engine import OUT_H, OUT_W, VideoEngine, to_qimage
+from .gestures import GestureWatcher
 from .i18n import tr
 from .speech import PhraseListener
 from .tray import Tray
@@ -177,6 +181,56 @@ i18n.register({
     "Updates": "Actualizaciones",
     "Check for updates automatically": "Buscar actualizaciones automáticamente",
     "Check now": "Buscar ahora",
+    "Vanish in…": "Esfumarme en…",
+    "{n} seconds": "{n} segundos",
+    "Vanish in… (timer)": "Esfumarme en… (temporizador)",
+    "Cancel the timer": "Cancelar el temporizador",
+    "You vanish in {n} s…": "Te esfumas en {n} s…",
+    "You come back in {n} s…": "Vuelves en {n} s…",
+    "Timer canceled.": "Temporizador cancelado.",
+    "timer": "temporizador",
+    "gesture": "gesto",
+    "Come back by itself": "Volver automáticamente",
+    "Time away before you reappear, if you don't do it yourself.": "Tiempo fuera antes de reaparecer, si no lo haces tú.",
+    "Never": "Nunca",
+    "After {n} s": "Después de {n} s",
+    "After {n} min": "Después de {n} min",
+    "Control": "Control",
+    "Gestures": "Gestos",
+    "For when you can't talk. Hold the gesture for a second in front of the camera.":
+        "Para cuando no puedes hablar. Mantén el gesto un segundo frente a la cámara.",
+    "To vanish": "Para esfumarte",
+    "To come back": "Para volver",
+    "Off": "Desactivado",
+    "Raise your open palm": "Levantar la palma abierta",
+    "Cover your face with your hands": "Taparte la cara con las manos",
+    "Favorites": "Favoritos",
+    "A phrase or a shortcut that vanishes you with a specific effect.":
+        "Una frase o un atajo que te esfuma con un efecto concreto.",
+    "Add a favorite": "Añadir favorito",
+    "Phrase (optional)": "Frase (opcional)",
+    "Shortcut": "Atajo",
+    "Click and press the keys": "Haz clic y pulsa las teclas",
+    "The recognizer doesn't know: {words}. Phrases with those words won't work; try other words.":
+        "El reconocedor no conoce: {words}. Las frases con esas palabras no funcionarán; prueba con otras.",
+    "That shortcut can't be used: {k}": "Ese atajo no se puede usar: {k}",
+    "Effect sounds": "Sonidos de los efectos",
+    "Volume": "Volumen",
+    "Listen": "Escuchar",
+    "This prank is silent, so it looks real.": "Esta broma no suena, para que parezca real.",
+    "Could not play the sound: {e}": "No se pudo reproducir el sonido: {e}",
+    "Sounds in the call": "Sonidos en la llamada",
+    "Only you hear them": "Solo los oyes tú",
+    "The call hears them too: in your call, choose the cable's output (for example «CABLE Output») as the microphone. "
+    "Your voice goes through Ghosted: keep it open and the camera on.":
+        "La llamada también los oye: en tu llamada, elige la salida del cable (por ejemplo «CABLE Output») como micrófono. "
+        "Tu voz pasa por Ghosted: déjalo abierto y con la cámara encendida.",
+    "For the call to hear them you need a virtual audio cable, like VB-CABLE (free). Install it and restart Ghosted.":
+        "Para que los oiga la llamada necesitas un cable de audio virtual, como VB-CABLE (gratis). Instálalo y reinicia Ghosted.",
+    "To make the call hear them, choose your virtual audio cable.":
+        "Para que los oiga la llamada, elige tu cable de audio virtual.",
+    "Get a virtual audio cable": "Conseguir un cable de audio virtual",
+    "Could not send the sound to the call: {e}": "No se pudo enviar el sonido a la llamada: {e}",
     "Record clip": "Grabar clip",
     "Stop recording": "Detener grabación",
     "Record what the call sees, without sound. Press again to stop.":
@@ -429,6 +483,8 @@ class Bridge(QObject):
     update_progress = Signal(float)
     update_ready = Signal(object)
     clip_done = Signal(str, float, str)  # path, seconds, error
+    gesture = Signal(str)
+    unknown_words = Signal(object)
 
 
 class NoWheel(QObject):
@@ -803,6 +859,132 @@ class PhraseBox(QFrame):
         self.flow.invalidate()
 
 
+def clock_icon() -> QIcon:
+    pm = QPixmap(40, 40)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(QColor(TEXT), 3.4)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(pen)
+    p.drawEllipse(QPointF(20, 23), 13, 13)
+    p.drawLine(QPointF(20, 23), QPointF(20, 15.5))
+    p.drawLine(QPointF(20, 23), QPointF(25, 25.5))
+    p.drawLine(QPointF(16, 4), QPointF(24, 4))
+    p.end()
+    return QIcon(pm)
+
+
+def key_name(combo: str) -> str:
+    """Qt shortcut text ("Ctrl+PgUp") → the names the keyboard library uses ("ctrl+page up")."""
+    names = {"pgup": "page up", "pgdown": "page down", "del": "delete", "ins": "insert", "meta": "windows", "return": "enter"}
+    parts = combo.lower().replace("++", "+plus").split("+")
+    return "+".join(names.get(p, p) for p in parts)
+
+
+class FavoriteRow(QFrame):
+    changed = Signal()
+    removed = Signal(object)
+
+    def __init__(self, item: dict) -> None:
+        super().__init__(objectName="favRow")
+        self.setStyleSheet(f"QFrame#favRow {{ background: {SURFACE2}; border: 1px solid {BORDER}; border-radius: 12px; }}")
+        self.effect = QComboBox()
+        for _cat, keys in effects.CATEGORIES:
+            for k in keys:
+                self.effect.addItem(tr(FX_SHORT.get(k, k)), k)
+        self.effect.setCurrentIndex(max(0, self.effect.findData(item.get("effect"))))
+        self.phrase = QLineEdit(item.get("phrase", ""))
+        self.phrase.setPlaceholderText(tr("Phrase (optional)"))
+        self.keys = QKeySequenceEdit(QKeySequence(item.get("hotkey", "")))
+        self.keys.setMaximumSequenceLength(1)
+        self.keys.setClearButtonEnabled(True)
+        self.keys.setToolTip(tr("Click and press the keys"))
+        edit = self.keys.findChild(QLineEdit)
+        if edit is not None:
+            edit.setPlaceholderText(tr("Shortcut"))
+        for w in (self.effect, self.phrase, self.keys):
+            w.setStyleSheet(f"QComboBox, QLineEdit {{ background: {BG}; }}")
+        rm = QPushButton("✕", objectName="ghost")
+        rm.setCursor(Qt.CursorShape.PointingHandCursor)
+        rm.setToolTip(tr("Remove"))
+        rm.setFixedWidth(30)
+        g = QGridLayout(self)
+        g.setContentsMargins(10, 10, 6, 10)
+        g.setSpacing(6)
+        g.addWidget(self.effect, 0, 0)
+        g.addWidget(self.keys, 0, 1)
+        g.addWidget(rm, 0, 2)
+        g.addWidget(self.phrase, 1, 0, 1, 2)
+        g.setColumnStretch(0, 1)
+        g.setColumnStretch(1, 1)
+        self.effect.currentIndexChanged.connect(self.changed)
+        self.phrase.editingFinished.connect(self.changed)
+        self.keys.editingFinished.connect(self.changed)
+        rm.clicked.connect(lambda: self.removed.emit(self))
+
+    def item(self) -> dict:
+        return {
+            "effect": self.effect.currentData(),
+            "phrase": " ".join(self.phrase.text().split()),
+            "hotkey": self.keys.keySequence().toString(QKeySequence.SequenceFormat.PortableText),
+        }
+
+
+class FavoritesBox(QWidget):
+    """List of favorites: effect + phrase and/or shortcut."""
+
+    changed = Signal()
+
+    def __init__(self, items: list[dict]) -> None:
+        super().__init__()
+        self.rows: list[FavoriteRow] = []
+        self._last: list[dict] = []
+        self._nowheel = NoWheel(self)
+        self.box = QVBoxLayout(self)
+        self.box.setContentsMargins(0, 0, 0, 0)
+        self.box.setSpacing(8)
+        add = QPushButton("+  " + tr("Add a favorite"))
+        add.setCursor(Qt.CursorShape.PointingHandCursor)
+        add.clicked.connect(self._new)
+        self.box.addWidget(add)
+        for it in items:
+            if isinstance(it, dict) and it.get("effect") in effects.EFFECTS:
+                self._add(it)
+        self._last = self.items()
+
+    def _new(self) -> None:
+        used = {r.effect.currentData() for r in self.rows}
+        self._add({"effect": next((k for k in ("ufo", "freeze", "portal", *effects.EFFECTS) if k not in used), "ufo")})
+        self.rows[-1].phrase.setFocus()
+        self._emit()
+
+    def _add(self, item: dict) -> None:
+        row = FavoriteRow(item)
+        row.effect.installEventFilter(self._nowheel)
+        row.effect.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        row.changed.connect(self._emit)
+        row.removed.connect(self._remove)
+        self.rows.append(row)
+        self.box.insertWidget(self.box.count() - 1, row)
+
+    def _remove(self, row: FavoriteRow) -> None:
+        self.rows.remove(row)
+        self.box.removeWidget(row)
+        row.hide()
+        row.deleteLater()
+        self._emit()
+
+    def _emit(self) -> None:
+        now = self.items()
+        if now != self._last:  # losing the focus without changes must not restart the voice
+            self._last = now
+            self.changed.emit()
+
+    def items(self) -> list[dict]:
+        return [r.item() for r in self.rows]
+
+
 class Preview(QWidget):
     """Preview with rounded corners, state indicator and countdown."""
 
@@ -1143,6 +1325,8 @@ def start(instance: system.SingleInstance, hidden: bool = False) -> None:
 
 
 class MainWindow(QMainWindow):
+    DELAYS = (5, 10, 30, 60)  # seconds, "vanish in…"
+
     def __init__(self, instance: system.SingleInstance | None = None, camera_off: bool = False) -> None:
         super().__init__()
         self.instance = instance
@@ -1164,6 +1348,14 @@ class MainWindow(QMainWindow):
         self.tray: Tray | None = None
         self.bridge = Bridge()
         self.bridge.clip_done.connect(self._on_clip_done)
+        self.bridge.gesture.connect(self._on_gesture)
+        self.bridge.unknown_words.connect(self._on_unknown_words)
+        self._state = "off"
+        self._vanish_at = 0.0  # timers (time.monotonic(), 0 = none)
+        self._return_at = 0.0
+        self._watcher: GestureWatcher | None = None
+        self._player = sounds.Player()
+        self._call_bridge: sounds.CallBridge | None = None
         self.bridge.trigger.connect(self._on_trigger)
         self.bridge.heard.connect(lambda t: self.heard.setText(f"«{t}»"))
         self.bridge.error.connect(lambda e: self._log(e, "error"))
@@ -1217,6 +1409,15 @@ class MainWindow(QMainWindow):
         self.vanish_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.vanish_btn.clicked.connect(lambda: self._on_trigger("exit", tr("button")))
         self.vanish_btn.setMinimumWidth(200)
+        self.timer_btn = QPushButton(objectName="rec")
+        self.timer_btn.setIcon(clock_icon())
+        self.timer_btn.setIconSize(QSize(20, 20))
+        self.timer_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.timer_btn.setMinimumWidth(46)
+        self.timer_menu = QMenu(self)
+        for secs in self.DELAYS:
+            self.timer_menu.addAction(tr("{n} seconds").format(n=secs), lambda s=secs: self.vanish_in(s))
+        self.timer_btn.clicked.connect(self._on_timer_btn)
         self.back_btn = QPushButton(tr("Come back"), objectName="secondary")
         self.back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.back_btn.clicked.connect(lambda: self._on_trigger("return", tr("button")))
@@ -1243,6 +1444,7 @@ class MainWindow(QMainWindow):
         bl.setContentsMargins(14, 12, 16, 12)
         bl.setSpacing(10)
         bl.addWidget(self.vanish_btn)
+        bl.addWidget(self.timer_btn)
         bl.addWidget(self.back_btn)
         bl.addWidget(self.rec_btn)
         bl.addStretch()
@@ -1355,6 +1557,20 @@ class MainWindow(QMainWindow):
         l_fx.addWidget(section(tr("Exit effect"), tr("How you disappear. Coming back plays the same effect in reverse.")))
         l_fx.addWidget(self.fx_desc)
         l_fx.addLayout(slider_row(tr("Duration"), self.dur, self.dur_lbl))
+        self.snd_chk = Toggle(tr("Effect sounds"))
+        self.snd_chk.setChecked(self.cfg.sounds)
+        self.snd_vol = QSlider(Qt.Orientation.Horizontal)
+        self.snd_vol.setRange(5, 100)
+        self.snd_vol.setValue(self.cfg.sound_volume)
+        self.snd_lbl = QLabel()
+        listen = QPushButton(tr("Listen"), objectName="chipBtn")
+        listen.setCursor(Qt.CursorShape.PointingHandCursor)
+        listen.clicked.connect(self._listen)
+        srow = QHBoxLayout()
+        srow.addWidget(self.snd_chk, 1)
+        srow.addWidget(listen)
+        l_fx.addLayout(srow)
+        l_fx.addLayout(slider_row(tr("Volume"), self.snd_vol, self.snd_lbl))
         l_fx.addWidget(self.fx_grid)
         l_fx.addSpacing(6)
         l_fx.addWidget(section(tr("Output to the call")))
@@ -1362,6 +1578,26 @@ class MainWindow(QMainWindow):
         meet = QLabel(tr("In Google Meet: <b>Settings → Video → {name}</b>").format(name=vcam.device_name()), objectName="muted")
         meet.setWordWrap(True)
         l_fx.addWidget(meet)
+        self.cable_combo = QComboBox()
+        self.cable_combo.addItem(tr("Only you hear them"), "")
+        self.cables = sounds.find_cables()
+        for _i, nm in self.cables:
+            self.cable_combo.addItem(nm, nm)
+        self.cable_combo.setCurrentIndex(max(0, self.cable_combo.findData(self.cfg.call_audio)))
+        self.cable_hint = QLabel(objectName="muted")
+        self.cable_hint.setWordWrap(True)
+        l_fx.addSpacing(4)
+        l_fx.addLayout(field(tr("Sounds in the call"), self.cable_combo))
+        l_fx.addWidget(self.cable_hint)
+        if not self.cables:
+            self.cable_combo.setEnabled(False)
+            get = QPushButton(tr("Get a virtual audio cable"), objectName="link")
+            get.setCursor(Qt.CursorShape.PointingHandCursor)
+            get.clicked.connect(lambda: open_url(sounds.CABLE_URL))
+            l_fx.addWidget(get)
+        self.snd_chk.toggled.connect(self._apply_sounds)
+        self.snd_vol.valueChanged.connect(self._apply_sounds)
+        self.cable_combo.currentIndexChanged.connect(self._apply_sounds)
         l_fx.addStretch()
         self.fx_grid.changed.connect(self._on_effect)
         self.dur.valueChanged.connect(self._apply_durations)
@@ -1477,9 +1713,47 @@ class MainWindow(QMainWindow):
         tip = QLabel(tr("Type a phrase and press Enter. Below the preview you'll see what the microphone hears."), objectName="muted")
         tip.setWordWrap(True)
         l_voice.addWidget(tip)
+        self.words_lbl = QLabel()
+        self.words_lbl.setStyleSheet(f"color: {LEVEL_COLOR['warn']}; font-size: 9pt;")
+        self.words_lbl.setWordWrap(True)
+        self.words_lbl.hide()
+        l_voice.addWidget(self.words_lbl)
+
+        # Favorites
+        l_voice.addSpacing(8)
+        l_voice.addWidget(section(tr("Favorites"), tr("A phrase or a shortcut that vanishes you with a specific effect.")))
+        self.favs = FavoritesBox(self.cfg.favorites)
+        l_voice.addWidget(self.favs)
+
+        # Gestures
+        l_voice.addSpacing(8)
+        l_voice.addWidget(section(tr("Gestures"), tr("For when you can't talk. Hold the gesture for a second in front of the camera.")))
+        self.gest_out, self.gest_in = QComboBox(), QComboBox()
+        for combo, val in ((self.gest_out, self.cfg.gesture_exit), (self.gest_in, self.cfg.gesture_return)):
+            for text, key in ((tr("Off"), ""), (tr("Raise your open palm"), "palm"), (tr("Cover your face with your hands"), "cover")):
+                combo.addItem(text, key)
+            combo.setCurrentIndex(max(0, combo.findData(val)))
+        l_voice.addLayout(field(tr("To vanish"), self.gest_out))
+        l_voice.addLayout(field(tr("To come back"), self.gest_in))
+
+        # Automatic return
+        l_voice.addSpacing(8)
+        l_voice.addWidget(section(tr("Come back by itself"), tr("Time away before you reappear, if you don't do it yourself.")))
+        self.auto_combo = QComboBox()
+        self.auto_combo.addItem(tr("Never"), 0)
+        for secs in (5, 10, 30, 60, 120, 300):
+            self.auto_combo.addItem(
+                tr("After {n} s").format(n=secs) if secs < 60 else tr("After {n} min").format(n=secs // 60), secs)
+        self.auto_combo.setCurrentIndex(max(0, self.auto_combo.findData(self.cfg.auto_return)))
+        l_voice.addWidget(self.auto_combo)
         l_voice.addStretch()
+        self.favs.changed.connect(self._on_favorites)
+        self.gest_out.currentIndexChanged.connect(self._apply_gestures)
+        self.gest_in.currentIndexChanged.connect(self._apply_gestures)
+        self.auto_combo.currentIndexChanged.connect(self._save)
         self.voice_chk.toggled.connect(self._restart_listener)
         self.mic_combo.currentIndexChanged.connect(self._restart_listener)
+        self.mic_combo.currentIndexChanged.connect(self._apply_sounds)  # the call may be hearing that microphone
         self.vlang_combo.currentIndexChanged.connect(self._on_voice_language)
         self.exit_box.changed.connect(self._restart_listener)
         self.return_box.changed.connect(self._restart_listener)
@@ -1566,7 +1840,7 @@ class MainWindow(QMainWindow):
         sl.setSpacing(2)
         self.nav = QButtonGroup(self)
         for i, (title, pg) in enumerate(
-            ((tr("Effect"), p_fx), (tr("Background"), p_bg), (tr("Image"), p_img), (tr("Voice"), p_voice), (tr("Camera"), p_cam))
+            ((tr("Effect"), p_fx), (tr("Background"), p_bg), (tr("Image"), p_img), (tr("Control"), p_voice), (tr("Camera"), p_cam))
         ):
             self.stack.addWidget(pg)
             b = QPushButton(title, objectName="seg")
@@ -1617,6 +1891,9 @@ class MainWindow(QMainWindow):
             self.tray.show()
         self._call_timer = QTimer(self, interval=1500, timeout=self._watch_call)
         self._call_timer.start()
+        self._tick_timer = QTimer(self, interval=200, timeout=self._tick_timers)
+        self._tick_timer.start()
+        self._update_timer_btn()
         self._update_rec_btn()
         self._generate_presets()
         self._refresh_image_tile()
@@ -1715,6 +1992,7 @@ class MainWindow(QMainWindow):
             if self.tray is not None:
                 self.tray.show()
             self._call_timer.start()
+            self._tick_timer.start()
             self._register_hotkeys()
             self._restart_engine()
             self._restart_listener()
@@ -1755,6 +2033,8 @@ class MainWindow(QMainWindow):
         def run() -> None:
             for m in modes:
                 img = bg_presets.preset(m, OUT_W, OUT_H)
+                if self._shut:
+                    return
                 self.bridge.preset_ready.emit(m, img)
 
         threading.Thread(target=run, daemon=True).start()
@@ -1830,6 +2110,14 @@ class MainWindow(QMainWindow):
         c.sharpen = self.sharp_chk.isChecked()
         c.bg_mode = self.bg_grid.value()
         c.blur_strength = float(self.blur_sl.value())
+        c.favorites = self.favs.items()
+        c.gesture_exit = str(self.gest_out.currentData())
+        c.gesture_return = str(self.gest_in.currentData())
+        c.auto_return = int(self.auto_combo.currentData())
+        c.sounds = self.snd_chk.isChecked()
+        c.sound_volume = self.snd_vol.value()
+        if self.cables:  # keep the choice if the cable is not there right now
+            c.call_audio = str(self.cable_combo.currentData())
         c.clip_format = str(self.clip_fmt.currentData())
         c.clip_watermark = self.mark_chk.isChecked()
         c.close_action = str(self.close_combo.currentData())
@@ -1930,13 +2218,28 @@ class MainWindow(QMainWindow):
         self._apply_image()
 
     def _register_hotkeys(self) -> None:
+        for s in getattr(self, "_local_keys", ()):
+            s.deleteLater()
+        self._local_keys: list[QShortcut] = []
+        wanted = [(self.cfg.hotkey_exit, "exit"), (self.cfg.hotkey_return, "return")]
+        wanted += [(f["hotkey"], "fav:" + f["effect"]) for f in self.favs.items() if f["hotkey"]]
         try:
             import keyboard
 
-            keyboard.add_hotkey(self.cfg.hotkey_exit, lambda: self.bridge.trigger.emit("exit", tr("shortcut")))
-            keyboard.add_hotkey(self.cfg.hotkey_return, lambda: self.bridge.trigger.emit("return", tr("shortcut")))
+            for remove in getattr(self, "_global_keys", ()):
+                remove()
+            self._global_keys: list = []
+            for combo, kind in wanted:
+                try:
+                    self._global_keys.append(
+                        keyboard.add_hotkey(key_name(combo), lambda k=kind: self.bridge.trigger.emit(k, tr("shortcut"))))
+                except ValueError:
+                    self._log(tr("That shortcut can't be used: {k}").format(k=combo), "warn")
         except Exception as e:  # noqa: BLE001
             self._log(tr("Global shortcuts not available: {e}").format(e=e), "warn")
+            for combo, kind in wanted:  # at least inside the window
+                self._local_keys.append(
+                    QShortcut(QKeySequence(combo), self, activated=lambda k=kind: self._on_trigger(k, tr("shortcut"))))
 
     # ------------------------------------------------------------------ video engine
     def _restart_engine(self) -> None:
@@ -1953,6 +2256,11 @@ class MainWindow(QMainWindow):
         self._update_cam_btn()
         self.rec_btn.setEnabled(not self._cam_off)
         if self._cam_off:
+            self._state = "off"
+            self._cancel_timers()
+            self._apply_gestures()
+            self._apply_sounds()
+            self.timer_btn.setEnabled(False)
             self.preview.placeholder = tr("Camera and microphone off")
             self.preview.img = None
             self.preview.update()
@@ -1981,6 +2289,10 @@ class MainWindow(QMainWindow):
         self.engine.countdown.connect(self._on_countdown)
         self.engine.background_changed.connect(self._on_background)
         self.engine.message.connect(self._log)
+        self.engine.effect_started.connect(self._on_effect_started)
+        self.engine.want_history = any(effects.needs_history(f["effect"]) for f in self.favs.items())
+        self._apply_gestures()
+        self._apply_sounds()
         self._apply_durations()
         self._apply_image()
         self.engine.start()
@@ -1994,6 +2306,15 @@ class MainWindow(QMainWindow):
             return
         if self.tray is not None:
             self.tray.set_state(state)
+        if state != self._state:
+            self._state = state
+            self._return_at = 0.0
+            if state == "gone" and self.cfg.auto_return:
+                self._return_at = time.monotonic() + self.cfg.auto_return
+            elif state in ("vanishing", "gone"):
+                self._vanish_at = 0.0
+                self._update_timer_btn()
+        self.timer_btn.setEnabled(state in ("live", "returning") or bool(self._vanish_at))
         if self._recorder is not None:
             self._update_rec_btn()
             if self._recorder.full:
@@ -2048,18 +2369,154 @@ class MainWindow(QMainWindow):
             on_error=lambda e: self.bridge.error.emit(e),
             on_level=lambda v: self.bridge.level.emit(v),
             language=self.vlang,
+            favorites=[("fav:" + f["effect"], f["phrase"]) for f in self.favs.items() if f["phrase"]],
+            on_unknown=lambda w: self.bridge.unknown_words.emit(w),
         )
         self.listener.start()
 
     def _on_trigger(self, kind: str, phrase: str) -> None:
         if not self.engine:
             return
-        if kind == "exit":
+        if kind.startswith("fav:"):
+            if self._state in ("live", "returning"):
+                self._log(tr("You vanish ({how})").format(how=phrase), "ok")
+                self.engine.vanish(kind[4:])
+        elif kind == "exit":
             self._log(tr("You vanish ({how})").format(how=phrase), "ok")
             self.engine.vanish()
         else:
             self._log(tr("Back ({how})").format(how=phrase), "ok")
             self.engine.come_back()
+
+    # ------------------------------------------------------------------ timers
+    def _on_timer_btn(self) -> None:
+        if self._vanish_at:
+            self._cancel_timers()
+            self._log(tr("Timer canceled."))
+        else:
+            self.timer_menu.popup(self.timer_btn.mapToGlobal(QPoint(0, -self.timer_menu.sizeHint().height() - 4)))
+
+    def vanish_in(self, seconds: int) -> None:
+        if self._state in ("live", "returning"):
+            self._vanish_at = time.monotonic() + seconds
+            self._tick_timers()
+
+    def _cancel_timers(self) -> None:
+        self._vanish_at = self._return_at = 0.0
+        self._update_timer_btn()
+
+    def _update_timer_btn(self) -> None:
+        on = bool(self._vanish_at)
+        self.timer_btn.setText(f"{self._left(self._vanish_at)}  ✕" if on else "")
+        self.timer_btn.setToolTip(tr("Cancel the timer") if on else tr("Vanish in… (timer)"))
+        if self.timer_btn.property("on") != ("true" if on else "false"):
+            self.timer_btn.setProperty("on", "true" if on else "false")
+            self.timer_btn.style().unpolish(self.timer_btn)
+            self.timer_btn.style().polish(self.timer_btn)
+
+    @staticmethod
+    def _left(at: float) -> int:
+        return max(1, int(at - time.monotonic() + 0.999))
+
+    def _tick_timers(self) -> None:
+        now = time.monotonic()
+        if self._vanish_at:
+            if now >= self._vanish_at:
+                self._vanish_at = 0.0
+                self._on_trigger("exit", tr("timer"))
+            else:
+                self._log(tr("You vanish in {n} s…").format(n=self._left(self._vanish_at)))
+            self._update_timer_btn()
+        elif self._return_at:
+            if now >= self._return_at:
+                self._return_at = 0.0
+                self._on_trigger("return", tr("timer"))
+            else:
+                self._log(tr("You come back in {n} s…").format(n=self._left(self._return_at)))
+
+    # ------------------------------------------------------------------ favorites and gestures
+    def _on_favorites(self) -> None:
+        if self.engine:
+            self.engine.want_history = any(effects.needs_history(f["effect"]) for f in self.favs.items())
+        self._register_hotkeys()
+        self._restart_listener()
+
+    def _on_unknown_words(self, words: list[str]) -> None:
+        self.words_lbl.setVisible(bool(words))
+        if words:
+            text = tr("The recognizer doesn't know: {words}. Phrases with those words won't work; try other words.")
+            self.words_lbl.setText(text.format(words=", ".join(f"«{w}»" for w in words)))
+
+    def _apply_gestures(self) -> None:
+        self._save()
+        want = self.engine is not None and not self._cam_off and bool(self.cfg.gesture_exit or self.cfg.gesture_return)
+        if want and (self._watcher is None or not self._watcher.is_alive()):
+            self._watcher = GestureWatcher(self.bridge.gesture.emit, self.bridge.error.emit)
+            self._watcher.start()
+        elif not want and self._watcher is not None:
+            self._watcher.stop()
+            self._watcher = None
+        if self.engine:
+            self.engine.gestures = self._watcher
+
+    def _on_gesture(self, name: str) -> None:
+        if name == self.cfg.gesture_exit and self._state in ("live", "returning"):
+            self._on_trigger("exit", tr("gesture"))
+        elif name == self.cfg.gesture_return and self._state == "gone":
+            self._on_trigger("return", tr("gesture"))
+
+    # ------------------------------------------------------------------ sounds
+    def _apply_sounds(self) -> None:
+        self._save()
+        self.snd_lbl.setText(f"{self.snd_vol.value()}%")
+        cable = next((i for i, nm in self.cables if nm == self.cable_combo.currentData()), None)
+        if not self.cables:
+            hint = tr("For the call to hear them you need a virtual audio cable, like VB-CABLE (free). Install it and restart Ghosted.")
+        elif cable is None:
+            hint = tr("To make the call hear them, choose your virtual audio cable.")
+        else:
+            hint = tr("The call hears them too: in your call, choose the cable's output (for example «CABLE Output») as the microphone. "
+                      "Your voice goes through Ghosted: keep it open and the camera on.")
+        self.cable_hint.setText(hint)
+        # The cable carries your voice, so it stays open even with the effect sounds turned off.
+        want = (self.cfg.mic_index, cable) if cable is not None and not self._cam_off and not self._shut else None
+        have = (self._call_bridge.mic_index, self._call_bridge.out_index) if self._call_bridge is not None else None
+        if want != have:
+            if self._call_bridge is not None:
+                self._call_bridge.stop()
+                self._call_bridge = None
+            if want is not None:
+                bridge = sounds.CallBridge(*want)
+                try:
+                    bridge.start()
+                    self._call_bridge = bridge
+                except Exception as e:  # noqa: BLE001
+                    self._log(tr("Could not send the sound to the call: {e}").format(e=e), "error")
+
+    def _play(self, key: str, mode: str, seconds: float, to_call: bool) -> None:
+        samples = sounds.synth(key, mode, seconds)
+        if samples is None:
+            return
+        samples = samples * (self.snd_vol.value() / 100) ** 2
+        if to_call and self._call_bridge is not None:
+            self._call_bridge.mixer.add(samples)
+        try:
+            self._player.play(samples)
+        except Exception as e:  # noqa: BLE001
+            self._log(tr("Could not play the sound: {e}").format(e=e), "warn")
+
+    def _on_effect_started(self, key: str, mode: str, seconds: float) -> None:
+        if self.cfg.sounds and self.sender() is self.engine:
+            self._play(key, mode, seconds, to_call=True)
+
+    def _listen(self) -> None:
+        key = self.fx_grid.value()
+        if key == "random":
+            key = "portal"
+        if key in sounds.SILENT:
+            self._log(tr("This prank is silent, so it looks real."))
+            return
+        self._play(key, "out", self.dur.value() / 10, to_call=False)
 
     # ------------------------------------------------------------------ clips
     @property
@@ -2262,6 +2719,15 @@ class MainWindow(QMainWindow):
         self._shut = True
         self._save()
         self._call_timer.stop()
+        self._tick_timer.stop()
+        if self._watcher is not None:
+            self._watcher.stop()
+            self._watcher.join(3)  # it may be loading the models or inside MediaPipe
+            self._watcher = None
+        if self._call_bridge is not None:
+            self._call_bridge.stop()
+            self._call_bridge = None
+        self._player.close()
         if self.tray is not None:
             self.tray.hide()
         if self.listener:
@@ -2277,6 +2743,7 @@ class MainWindow(QMainWindow):
             import keyboard
 
             keyboard.unhook_all_hotkeys()
+            self._global_keys = []
         except Exception:  # noqa: BLE001
             pass
 
