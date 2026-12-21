@@ -1,7 +1,10 @@
 """Main window (PySide6). All visible text is English and translated with i18n.tr()."""
 from __future__ import annotations
 
+import sys
 import threading
+import time
+from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, QVariantAnimation, Signal
@@ -36,23 +39,26 @@ from PySide6.QtWidgets import (
     QLayout,
     QLineEdit,
     QMainWindow,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QScrollArea,
     QSizePolicy,
     QSlider,
     QStackedWidget,
+    QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
 
 from . import backgrounds as bg_presets
-from . import brand, effects, i18n, updater, vcam
+from . import brand, clips, effects, i18n, system, updater, vcam
 from .config import ASSETS_DIR, VOSK_MODELS, Config
 from .devices import list_cameras, list_microphones
 from .engine import OUT_H, OUT_W, VideoEngine, to_qimage
 from .i18n import tr
 from .speech import PhraseListener
+from .tray import Tray
 
 ASSETS = ASSETS_DIR.as_posix()
 
@@ -171,6 +177,55 @@ i18n.register({
     "Updates": "Actualizaciones",
     "Check for updates automatically": "Buscar actualizaciones automáticamente",
     "Check now": "Buscar ahora",
+    "Record clip": "Grabar clip",
+    "Stop recording": "Detener grabación",
+    "Record what the call sees, without sound. Press again to stop.":
+        "Graba lo que ve la llamada, sin sonido. Pulsa otra vez para detener.",
+    "Recording…": "Grabando…",
+    "Saving clip…": "Guardando clip…",
+    "Clip saved ({s:.0f} s): {name}": "Clip guardado ({s:.0f} s): {name}",
+    "Could not save the clip: {e}": "No se pudo guardar el clip: {e}",
+    "Play": "Reproducir",
+    "Open folder": "Abrir carpeta",
+    "Record your vanish and share it. Only your video is saved, never the call or the sound.":
+        "Graba tu desaparición y compártela. Solo se guarda tu video, nunca la llamada ni el sonido.",
+    "Format": "Formato",
+    "MP4 video (up to {n} s)": "Video MP4 (hasta {n} s)",
+    "Animated GIF (up to {n} s)": "GIF animado (hasta {n} s)",
+    "Add the «Made with Ghosted» mark": "Añadir la marca «Hecho con Ghosted»",
+    "Made with Ghosted": "Hecho con Ghosted",
+    "Change folder…": "Cambiar carpeta…",
+    "Choose where to save the clips": "Elige dónde guardar los clips",
+    "In the background": "En segundo plano",
+    "Control Ghosted from its icon next to the clock.": "Controla Ghosted desde su icono junto al reloj.",
+    "When closing the window": "Al cerrar la ventana",
+    "Ask every time": "Preguntar siempre",
+    "Keep running in the background": "Seguir en segundo plano",
+    "Quit Ghosted": "Salir de Ghosted",
+    "Start with the system": "Iniciar con el sistema",
+    "It starts hidden, with the camera and the microphone off. The camera turns on by itself when a call opens "
+    "«Ghosted Camera», and off when the call ends.":
+        "Arranca oculto, con la cámara y el micrófono apagados. La cámara se enciende sola cuando una llamada abre "
+        "«Ghosted Camera» y se apaga cuando termina.",
+    "It starts hidden, with the camera and the microphone off. Turn the camera on from the icon.":
+        "Arranca oculto, con la cámara y el micrófono apagados. Enciende la cámara desde el icono.",
+    "Could not change the startup setting: {e}": "No se pudo cambiar el inicio con el sistema: {e}",
+    "Setup guide": "Guía",
+    "Camera and microphone off": "Cámara y micrófono apagados",
+    "Close Ghosted?": "¿Cerrar Ghosted?",
+    "Ghosted can keep running next to the clock, so your phrases and shortcuts still work. "
+    "If you quit, the call stops receiving your video.":
+        "Ghosted puede seguir junto al reloj, para que tus frases y atajos sigan funcionando. "
+        "Si sales, la llamada deja de recibir tu video.",
+    "Cancel": "Cancelar",
+    "Remember my choice": "Recordar mi elección",
+    "Ghosted is still running": "Ghosted sigue activo",
+    "Your camera is on. Right-click this icon to vanish, turn the camera off or quit.":
+        "Tu cámara está encendida. Haz clic derecho en este icono para esfumarte, apagar la cámara o salir.",
+    "Your camera is off. Right-click this icon to turn it on or quit.":
+        "Tu cámara está apagada. Haz clic derecho en este icono para encenderla o salir.",
+    "Camera on": "Cámara encendida",
+    "A call opened «Ghosted Camera».": "Una llamada abrió «Ghosted Camera».",
 })
 
 # Palette
@@ -245,6 +300,13 @@ QScrollBar::handle:vertical {{ background: #2a2e3b; border-radius: 3px; min-heig
 QScrollBar::handle:vertical:hover {{ background: #3a3f50; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
+QPushButton#rec {{ font-size: 10pt; padding: 13px 16px; border-radius: 12px; }}
+QPushButton#rec[on="true"] {{ background: rgba(248, 113, 113, 46); border-color: #f87171; }}
+QMenu {{ background: {SURFACE2}; border: 1px solid {BORDER}; padding: 6px; }}
+QMenu::item {{ padding: 7px 26px 7px 22px; border-radius: 6px; }}
+QMenu::item:selected {{ background: #2a2350; }}
+QMenu::item:disabled {{ color: #565b6d; }}
+QMenu::separator {{ height: 1px; background: {BORDER}; margin: 5px 8px; }}
 QToolTip {{ background: {SURFACE2}; color: {TEXT}; border: 1px solid {BORDER}; padding: 6px; border-radius: 6px; }}
 """
 
@@ -349,6 +411,10 @@ def open_url(url: str) -> None:
     QDesktopServices.openUrl(QUrl(url))
 
 
+def open_path(path: str) -> None:
+    QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+
 # ====================================================================== widgets
 class Bridge(QObject):
     """Passes events from other threads (voice, shortcuts, background generation) to the GUI thread."""
@@ -362,6 +428,7 @@ class Bridge(QObject):
     update_failed = Signal(str, bool)
     update_progress = Signal(float)
     update_ready = Signal(object)
+    clip_done = Signal(str, float, str)  # path, seconds, error
 
 
 class NoWheel(QObject):
@@ -1055,12 +1122,30 @@ class AboutDialog(QDialog):
 
 
 # ====================================================================== window
-_WINDOWS: list[QMainWindow] = []  # keeps the new window alive when switching language
+_WINDOWS: list["MainWindow"] = []  # the last one is the current window (switching language makes a new one)
+
+
+def show_current() -> None:
+    """Brings the window forward (a second copy of the app was started)."""
+    if _WINDOWS:
+        _WINDOWS[-1].show_window()
+
+
+def start(instance: system.SingleInstance, hidden: bool = False) -> None:
+    hidden = hidden and QSystemTrayIcon.isSystemTrayAvailable()
+    win = MainWindow(instance, camera_off=hidden)
+    _WINDOWS.append(win)
+    # The session is ending, or the installer is closing us: never ask nor hide.
+    QApplication.instance().commitDataRequest.connect(lambda _m: _WINDOWS[-1].end_session())
+    if not hidden:
+        win.show()
+        win.first_run()
 
 
 class MainWindow(QMainWindow):
-    def __init__(self) -> None:
+    def __init__(self, instance: system.SingleInstance | None = None, camera_off: bool = False) -> None:
         super().__init__()
+        self.instance = instance
         self.cfg = Config.load()
         i18n.set_language(self.cfg.language)
         self.setWindowTitle(brand.APP_NAME)
@@ -1069,7 +1154,16 @@ class MainWindow(QMainWindow):
         self.engine: VideoEngine | None = None
         self.listener: PhraseListener | None = None
         self._shut = False
+        self._ending = False  # the session is ending: close without asking
+        self._told = False  # "still running" notice shown
+        self._cam_off = camera_off  # camera and microphone released
+        self._auto_on = False  # a call turned the camera on (it goes off when the call ends)
+        self._call_gone = True  # no call was using the camera since it was turned off
+        self._call_seen = 0.0
+        self._recorder: clips.ClipRecorder | None = None
+        self.tray: Tray | None = None
         self.bridge = Bridge()
+        self.bridge.clip_done.connect(self._on_clip_done)
         self.bridge.trigger.connect(self._on_trigger)
         self.bridge.heard.connect(lambda t: self.heard.setText(f"«{t}»"))
         self.bridge.error.connect(lambda e: self._log(e, "error"))
@@ -1102,12 +1196,18 @@ class MainWindow(QMainWindow):
         about = QPushButton(tr("About"), objectName="chipBtn")
         about.setCursor(Qt.CursorShape.PointingHandCursor)
         about.clicked.connect(lambda: AboutDialog(self).exec())
+        guide = QPushButton(tr("Setup guide"), objectName="chipBtn")
+        guide.setCursor(Qt.CursorShape.PointingHandCursor)
+        guide.clicked.connect(self.open_guide)
+        self.cam_btn = QPushButton(objectName="chipBtn")
+        self.cam_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cam_btn.clicked.connect(self.toggle_camera)
         header = QHBoxLayout()
         header.setSpacing(10)
         header.addWidget(logo)
         header.addLayout(nv)
         header.addStretch()
-        for w in (self.chip_voice, self.chip_vcam, self.lang_combo, about):
+        for w in (self.chip_voice, self.chip_vcam, self.cam_btn, self.lang_combo, guide, about):
             header.addWidget(w, 0, Qt.AlignmentFlag.AlignVCenter)
 
         # ======================= left column: preview + actions
@@ -1121,6 +1221,11 @@ class MainWindow(QMainWindow):
         self.back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.back_btn.clicked.connect(lambda: self._on_trigger("return", tr("button")))
         self.back_btn.setMinimumWidth(120)
+        self.rec_btn = QPushButton(objectName="rec")
+        self.rec_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.rec_btn.setToolTip(tr("Record what the call sees, without sound. Press again to stop."))
+        self.rec_btn.clicked.connect(self._toggle_clip)
+        self.rec_btn.setMinimumWidth(132)
 
         keys = QGridLayout()
         keys.setHorizontalSpacing(6)
@@ -1139,6 +1244,7 @@ class MainWindow(QMainWindow):
         bl.setSpacing(10)
         bl.addWidget(self.vanish_btn)
         bl.addWidget(self.back_btn)
+        bl.addWidget(self.rec_btn)
         bl.addStretch()
         bl.addLayout(keys)
 
@@ -1197,6 +1303,27 @@ class MainWindow(QMainWindow):
         )
         self.bridge.update_ready.connect(self._on_update_ready)
         left.addWidget(self.update_bar)
+        # "Clip saved" notice.
+        self.clip_bar = QFrame(objectName="updateBar")
+        cb = QHBoxLayout(self.clip_bar)
+        cb.setContentsMargins(14, 8, 10, 8)
+        cb.setSpacing(8)
+        self.clip_lbl = QLabel()
+        self.clip_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._clip_path = ""
+        play = QPushButton(tr("Play"), objectName="chipBtn")
+        play.clicked.connect(lambda: open_path(self._clip_path))
+        folder = QPushButton(tr("Open folder"), objectName="chipBtn")
+        folder.clicked.connect(lambda: open_path(str(Path(self._clip_path).parent)))
+        hide = QPushButton("✕", objectName="ghost")
+        hide.setToolTip(tr("Close"))
+        hide.clicked.connect(self.clip_bar.hide)
+        cb.addWidget(self.clip_lbl, 1)
+        for b in (play, folder, hide):
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            cb.addWidget(b)
+        self.clip_bar.hide()
+        left.addWidget(self.clip_bar)
         left.addWidget(self.preview, 1)
         left.addWidget(bar)
         left.addLayout(status)
@@ -1380,7 +1507,52 @@ class MainWindow(QMainWindow):
         l_cam.addLayout(field(tr("Capture resolution"), self.res_combo))
         l_cam.addWidget(self.mirror_chk)
         l_cam.addWidget(self.mask_chk)
+
+        # Clips
+        self.clip_fmt = QComboBox()
+        self.clip_fmt.addItem(tr("MP4 video (up to {n} s)").format(n=int(clips.MAX_SECONDS["mp4"])), "mp4")
+        self.clip_fmt.addItem(tr("Animated GIF (up to {n} s)").format(n=int(clips.MAX_SECONDS["gif"])), "gif")
+        self.clip_fmt.setCurrentIndex(max(0, self.clip_fmt.findData(self.cfg.clip_format)))
+        self.mark_chk = Toggle(tr("Add the «Made with Ghosted» mark"))
+        self.mark_chk.setChecked(self.cfg.clip_watermark)
+        self.clip_dir_lbl = QLabel(objectName="muted")
+        self.clip_dir_lbl.setWordWrap(True)
+        dir_btn = QPushButton(tr("Change folder…"))
+        dir_btn.clicked.connect(self._pick_clip_dir)
+        l_cam.addSpacing(6)
+        l_cam.addWidget(section(tr("Clips"), tr("Record your vanish and share it. Only your video is saved, never the call or the sound.")))
+        l_cam.addLayout(field(tr("Format"), self.clip_fmt))
+        l_cam.addWidget(self.mark_chk)
+        l_cam.addWidget(self.clip_dir_lbl)
+        l_cam.addWidget(dir_btn)
+        self._show_clip_dir()
+
+        # In the background
+        self.close_combo = QComboBox()
+        for text, val in ((tr("Ask every time"), ""), (tr("Keep running in the background"), "tray"), (tr("Quit Ghosted"), "quit")):
+            self.close_combo.addItem(text, val)
+        self.close_combo.setCurrentIndex(max(0, self.close_combo.findData(self.cfg.close_action)))
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            l_cam.addSpacing(6)
+            l_cam.addWidget(section(tr("In the background"), tr("Control Ghosted from its icon next to the clock.")))
+            l_cam.addLayout(field(tr("When closing the window"), self.close_combo))
+            if system.autostart_supported():
+                self.auto_chk = Toggle(tr("Start with the system"))
+                self.auto_chk.setChecked(system.autostart_enabled())
+                self.auto_chk.toggled.connect(self._set_autostart)
+                l_cam.addWidget(self.auto_chk)
+                hint = QLabel(
+                    tr("It starts hidden, with the camera and the microphone off. The camera turns on by itself when a call opens "
+                       "«Ghosted Camera», and off when the call ends.") if vcam.detects_calls() else
+                    tr("It starts hidden, with the camera and the microphone off. Turn the camera on from the icon."),
+                    objectName="muted",
+                )
+                hint.setWordWrap(True)
+                l_cam.addWidget(hint)
         l_cam.addStretch()
+        self.clip_fmt.currentIndexChanged.connect(self._save)
+        self.mark_chk.toggled.connect(self._save)
+        self.close_combo.currentIndexChanged.connect(self._save)
         self.cam_combo.currentIndexChanged.connect(self._restart_engine)
         self.res_combo.currentIndexChanged.connect(self._restart_engine)
         self.mirror_chk.toggled.connect(self._restart_engine)
@@ -1440,6 +1612,12 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F9"), self, activated=lambda: self._on_trigger("exit", "F9"))
         QShortcut(QKeySequence("F10"), self, activated=lambda: self._on_trigger("return", "F10"))
         self._register_hotkeys()
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = Tray(self, STYLE, {k: v[0] for k, v in STATE_UI.items()}, FX_SHORT)
+            self.tray.show()
+        self._call_timer = QTimer(self, interval=1500, timeout=self._watch_call)
+        self._call_timer.start()
+        self._update_rec_btn()
         self._generate_presets()
         self._refresh_image_tile()
         self._load_bg_image()
@@ -1480,6 +1658,8 @@ class MainWindow(QMainWindow):
             w.show()
         self.update_prog.hide()
         self.update_bar.show()
+        if self.tray is not None and not self.isVisible():
+            self.tray.showMessage(brand.APP_NAME, tr("Ghosted {v} is available.").format(v=rel.version), brand.app_icon())
 
     def _on_update_failed(self, err: str, manual: bool) -> None:
         if self._release is not None and not self.update_btn.isEnabled():  # failed while downloading
@@ -1524,10 +1704,18 @@ class MainWindow(QMainWindow):
         self.update_prog.hide()
         try:
             self._shutdown()  # releases the camera before the installer replaces the files
+            if self.instance is not None:
+                self.instance.release()  # the new version may start before this one is gone
             updater.install(path)
         except Exception as e:  # noqa: BLE001
             self.update_lbl.setText(tr("Update failed: {e}").format(e=e))
             self._shut = False  # keep working with the current version
+            if self.instance is not None:
+                self.instance.acquire()
+            if self.tray is not None:
+                self.tray.show()
+            self._call_timer.start()
+            self._register_hotkeys()
             self._restart_engine()
             self._restart_listener()
             return
@@ -1543,7 +1731,7 @@ class MainWindow(QMainWindow):
         # Rebuild the window in the new language (the camera reopens).
         geo = self.geometry()
         self._shutdown()
-        win = MainWindow()
+        win = MainWindow(self.instance, camera_off=self._cam_off)
         win.setGeometry(geo)
         win.show()
         _WINDOWS.append(win)
@@ -1642,6 +1830,9 @@ class MainWindow(QMainWindow):
         c.sharpen = self.sharp_chk.isChecked()
         c.bg_mode = self.bg_grid.value()
         c.blur_strength = float(self.blur_sl.value())
+        c.clip_format = str(self.clip_fmt.currentData())
+        c.clip_watermark = self.mark_chk.isChecked()
+        c.close_action = str(self.close_combo.currentData())
         c.save()
         self._update_chips()
 
@@ -1757,6 +1948,20 @@ class MainWindow(QMainWindow):
         if self.engine:
             self.engine.stop()
             self.engine.wait(3000)
+            self.engine = None
+        self.preview.count = -1.0
+        self._update_cam_btn()
+        self.rec_btn.setEnabled(not self._cam_off)
+        if self._cam_off:
+            self.preview.placeholder = tr("Camera and microphone off")
+            self.preview.img = None
+            self.preview.update()
+            self.vanish_btn.setEnabled(False)
+            self.back_btn.setEnabled(False)
+            if self.tray is not None:
+                self.tray.set_state("off")
+            return
+        self.preview.placeholder = tr("Starting camera…")
         self.preview.img = None
         self.preview.update()
         self.engine = VideoEngine(
@@ -1769,7 +1974,9 @@ class MainWindow(QMainWindow):
             self.cfg.virtual_cam,
         )
         self.engine.show_mask = self.mask_chk.isChecked()
-        self.engine.frame_ready.connect(self.preview.set_frame)
+        self.engine.preview_on = self.isVisible()
+        self.engine.recorder = self._recorder
+        self.engine.frame_ready.connect(self._on_frame)
         self.engine.status.connect(self._on_status)
         self.engine.countdown.connect(self._on_countdown)
         self.engine.background_changed.connect(self._on_background)
@@ -1778,7 +1985,19 @@ class MainWindow(QMainWindow):
         self._apply_image()
         self.engine.start()
 
+    def _on_frame(self, img: QImage) -> None:
+        if self.sender() is self.engine:
+            self.preview.set_frame(img)
+
     def _on_status(self, state: str, fps: float, zoom: float) -> None:
+        if self.sender() is not self.engine:  # late signal from an engine that was stopped
+            return
+        if self.tray is not None:
+            self.tray.set_state(state)
+        if self._recorder is not None:
+            self._update_rec_btn()
+            if self._recorder.full:
+                self._stop_clip()
         self.preview.state = state
         self.preview.fps = fps
         self.preview.zoom = zoom
@@ -1811,6 +2030,9 @@ class MainWindow(QMainWindow):
         if self.listener:
             self.listener.stop()
             self.listener = None
+        if self._cam_off:  # nothing to trigger: the microphone is released too
+            self.heard.setText(tr("(voice off)"))
+            return
         self.mic_combo.setEnabled(self.cfg.voice_enabled)
         self.vlang_combo.setEnabled(self.cfg.voice_enabled)
         if not self.cfg.voice_enabled:
@@ -1839,12 +2061,209 @@ class MainWindow(QMainWindow):
             self._log(tr("Back ({how})").format(how=phrase), "ok")
             self.engine.come_back()
 
+    # ------------------------------------------------------------------ clips
+    @property
+    def recording(self) -> bool:
+        return self._recorder is not None
+
+    def _clip_folder(self) -> Path:
+        return Path(self.cfg.clip_dir) if self.cfg.clip_dir else clips.default_dir()
+
+    def _show_clip_dir(self) -> None:
+        self.clip_dir_lbl.setText(str(self._clip_folder()))
+
+    def _pick_clip_dir(self) -> None:
+        path = QFileDialog.getExistingDirectory(self, tr("Choose where to save the clips"), str(self._clip_folder()))
+        if path:
+            self.cfg.clip_dir = path
+            self._show_clip_dir()
+            self._save()
+
+    def _update_rec_btn(self) -> None:
+        r = self._recorder
+        self.rec_btn.setText("●  " + tr("Record clip") if r is None else f"■  {int(r.seconds) // 60}:{int(r.seconds) % 60:02d}")
+        on = "false" if r is None else "true"
+        if self.rec_btn.property("on") != on:
+            self.rec_btn.setProperty("on", on)
+            self.rec_btn.style().unpolish(self.rec_btn)
+            self.rec_btn.style().polish(self.rec_btn)
+
+    def _toggle_clip(self) -> None:
+        if self._recorder is not None:
+            self._stop_clip()
+            return
+        if self.engine is None:
+            return
+        fmt = self.cfg.clip_format if self.cfg.clip_format in clips.FORMATS else "mp4"
+        try:
+            path = clips.new_path(self._clip_folder(), fmt)
+        except OSError as e:
+            self._log(tr("Could not save the clip: {e}").format(e=e), "error")
+            return
+        mark = clips.watermark(tr("Made with Ghosted")) if self.cfg.clip_watermark else None
+        self._recorder = clips.ClipRecorder(path, fmt, self.bridge.clip_done.emit, mark)
+        self._recorder.start()
+        self.engine.recorder = self._recorder
+        self.clip_bar.hide()
+        self._log(tr("Recording…"))
+        self._update_rec_btn()
+
+    def _stop_clip(self) -> clips.ClipRecorder | None:
+        """Stops recording. The writer thread finishes the file and then _on_clip_done() is called."""
+        rec, self._recorder = self._recorder, None
+        if rec is None:
+            return None
+        if self.engine:
+            self.engine.recorder = None
+        rec.stop()
+        self._log(tr("Saving clip…"))
+        self._update_rec_btn()
+        return rec
+
+    def _on_clip_done(self, path: str, seconds: float, error: str) -> None:
+        if self._shut:
+            return
+        if self._recorder is not None and str(self._recorder.path) == path:  # it failed while recording
+            self._stop_clip()
+        if error:
+            text = tr("Could not save the clip: {e}").format(e=error)
+            self._log(text, "error")
+        else:
+            text = tr("Clip saved ({s:.0f} s): {name}").format(s=seconds, name=Path(path).name)
+            self._clip_path = path
+            self.clip_lbl.setText(text)
+            self.clip_lbl.setToolTip(path)
+            self.clip_bar.show()
+            self._log("")
+        if self.tray is not None and not self.isVisible():
+            self.tray.showMessage(brand.APP_NAME, text, brand.app_icon())
+
+    # ------------------------------------------------------------------ camera on/off
+    def _update_cam_btn(self) -> None:
+        self.cam_btn.setText(tr("Turn camera on") if self._cam_off else tr("Turn camera off"))
+
+    def toggle_camera(self) -> None:
+        self.set_camera(self._cam_off)
+
+    def set_camera(self, on: bool, by_call: bool = False) -> None:
+        """Off releases the webcam and the microphone (the light goes out and other apps can use them)."""
+        if on != self._cam_off:
+            return
+        if not on:
+            self._stop_clip()
+        self._cam_off = not on
+        self._auto_on = on and by_call
+        self._call_seen = time.monotonic()
+        self._call_gone = by_call  # turned off by hand during a call: that same call won't turn it on again
+        self._restart_engine()
+        self._restart_listener()
+
+    def _watch_call(self) -> None:
+        """Camera off: a call that opens Ghosted Camera turns it on. If the window stays hidden, it goes off after the call."""
+        if self._shut:
+            return
+        now = time.monotonic()
+        if self._cam_off:
+            if not self.cfg.virtual_cam or not self.cameras:
+                return
+            if not vcam.call_waiting():
+                self._call_gone = True
+            elif self._call_gone:
+                self.set_camera(True, by_call=True)
+                if self.tray is not None and not self.isVisible():
+                    self.tray.showMessage(tr("Camera on"), tr("A call opened «Ghosted Camera»."), brand.app_icon())
+        elif self._auto_on:
+            if self.engine is None or self.engine.call_active is not False or self.isVisible():
+                self._call_seen = now
+            elif now - self._call_seen > 15:
+                self.set_camera(False, by_call=True)
+
+    # ------------------------------------------------------------------ window, tray and guide
+    def choose_effect(self, key: str) -> None:
+        self.fx_grid.set_value(key)
+        self._on_effect(key)
+
+    def show_window(self) -> None:
+        if self.isMinimized():
+            self.showNormal()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.first_run()
+
+    def first_run(self) -> None:
+        if not self.cfg.onboarded and self.cameras:
+            self.cfg.onboarded = True
+            self._save()
+            QTimer.singleShot(300, self.open_guide)
+
+    def open_guide(self) -> None:
+        if self._shut:
+            return
+        from .guide import SetupGuide
+
+        self.set_camera(True)
+        SetupGuide(self).exec()
+
+    def _set_autostart(self, on: bool) -> None:
+        try:
+            system.set_autostart(on)
+        except OSError as e:
+            self._log(tr("Could not change the startup setting: {e}").format(e=e), "error")
+            self.auto_chk.blockSignals(True)
+            self.auto_chk.setChecked(not on)
+            self.auto_chk.blockSignals(False)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if self.engine:
+            self.engine.preview_on = True
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        if self.engine and not self.isVisible():
+            self.engine.preview_on = False
+
     # ------------------------------------------------------------------ shutdown
+    def _ask_close(self) -> str:
+        """What to do when closing the window: "tray", "quit" or "" (cancel)."""
+        box = QMessageBox(self)
+        box.setWindowTitle(brand.APP_NAME)
+        box.setText(f"<b>{tr('Close Ghosted?')}</b>")
+        box.setInformativeText(
+            tr("Ghosted can keep running next to the clock, so your phrases and shortcuts still work. "
+               "If you quit, the call stops receiving your video.")
+        )
+        remember = QCheckBox(tr("Remember my choice"))
+        box.setCheckBox(remember)
+        keep = box.addButton(tr("Keep running in the background"), QMessageBox.ButtonRole.AcceptRole)
+        leave = box.addButton(tr("Quit Ghosted"), QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.setEscapeButton(cancel)
+        box.setDefaultButton(keep)
+        box.exec()
+        clicked = box.clickedButton()
+        action = "tray" if clicked is keep else "quit" if clicked is leave else ""
+        if action and remember.isChecked():
+            self.close_combo.setCurrentIndex(self.close_combo.findData(action))  # this saves it
+        return action
+
+    def end_session(self) -> None:
+        self._ending = True
+
+    def quit_app(self) -> None:
+        self._shutdown()
+        QApplication.quit()
+
     def _shutdown(self) -> None:
         if self._shut:
             return
+        rec = self._stop_clip()
         self._shut = True
         self._save()
+        self._call_timer.stop()
+        if self.tray is not None:
+            self.tray.hide()
         if self.listener:
             self.listener.stop()
             self.listener = None
@@ -1852,6 +2271,8 @@ class MainWindow(QMainWindow):
             self.engine.stop()
             self.engine.wait(3000)
             self.engine = None
+        if rec is not None:
+            rec.join(20)  # let the file be finished
         try:
             import keyboard
 
@@ -1860,5 +2281,25 @@ class MainWindow(QMainWindow):
             pass
 
     def closeEvent(self, event) -> None:  # noqa: N802
-        self._shutdown()
-        super().closeEvent(event)
+        if self._shut:
+            super().closeEvent(event)
+            return
+        if self.tray is None or self._ending:
+            action = "quit"
+        else:
+            action = self.cfg.close_action or self._ask_close()
+        if action == "quit":
+            super().closeEvent(event)
+            self.quit_app()
+            return
+        event.ignore()
+        if action == "tray":
+            self.hide()
+            if not self._told:
+                self._told = True
+                self.tray.showMessage(
+                    tr("Ghosted is still running"),
+                    tr("Your camera is off. Right-click this icon to turn it on or quit.") if self._cam_off else
+                    tr("Your camera is on. Right-click this icon to vanish, turn the camera off or quit."),
+                    brand.app_icon(),
+                )

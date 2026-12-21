@@ -35,6 +35,17 @@ class Output:
     """Common interface: send() takes a BGR uint8 frame of the size given at creation."""
 
     device_name = DEVICE_NAME
+    # Whether we can tell if a call is using the camera (only the Windows "Ghosted Camera").
+    knows_receiver = False
+
+    @property
+    def connected(self) -> bool:
+        """An app has (or had, until refresh()) the virtual camera open."""
+        return False
+
+    def refresh(self) -> bool:
+        """Checks again whether an app still has the virtual camera open."""
+        return self.connected
 
     def send(self, frame: np.ndarray) -> None:
         raise NotImplementedError
@@ -53,6 +64,24 @@ def open_output(width: int, height: int, fps: int) -> Output:
 
         return V4L2Output(width, height, fps)
     raise VirtualCamError(tr("The virtual camera is not available on macOS yet."))
+
+
+def call_waiting() -> bool:
+    """True if an app has "Ghosted Camera" open while we are not sending (Windows only)."""
+    if sys.platform == "win32":
+        from . import windows
+
+        return windows.receiver_open()
+    return False
+
+
+def detects_calls() -> bool:
+    """Whether call_waiting() works with the virtual camera in use."""
+    if sys.platform == "win32":
+        from . import windows
+
+        return windows.device_name() in windows.UNITY_NAMES
+    return False
 
 
 def device_name() -> str:

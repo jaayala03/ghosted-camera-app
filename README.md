@@ -14,6 +14,10 @@ Say a phrase and you disappear with an effect, while your room stays behind, as 
   <a href="#support">Support</a>
 </p>
 
+<p align="center">
+  <img src="docs/demo.gif" width="720" alt="Ghosted demo: a character says “See you!” and dissolves into Matrix code, is abducted by a UFO, and freezes and shatters">
+</p>
+
 ---
 
 Ghosted is a free desktop app that sits between your webcam and your video call (Google Meet, Zoom, Teams, Discord…).
@@ -36,6 +40,9 @@ It works as a virtual camera: everything others see goes through Ghosted. Everyt
 - **Backgrounds.** Your real room (the empty room shows when you vanish), blur, 20 built-in scenes, your own image, or *Automatic*, which matches the scene to the effect.
 - **Better image.** Auto lighting, fill light when backlit, sharpening, and auto framing that follows you like a camera operator.
 - **Shortcuts.** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> to vanish and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> to come back, from any app, or <kbd>F9</kbd>/<kbd>F10</kbd> inside Ghosted.
+- **Clips.** Press *Record clip* to save your vanish as an MP4 or a GIF, ready to share. Only your video is recorded, without sound.
+- **Runs in the background.** Close the window and control Ghosted from its icon next to the clock: vanish, come back, change the effect, record or turn the camera off.
+  It can also start with the system, hidden and with the camera and microphone off. On Windows the camera then turns on by itself when a call opens Ghosted Camera, and off when the call ends.
 - **English and Spanish.** The app uses your system language and lets you switch.
 - **Automatic updates.** Ghosted tells you when a new version is out and installs it with one click, without uninstalling (Windows installer and Linux AppImage). You can turn the check off in *About*.
 
@@ -46,7 +53,7 @@ It works as a virtual camera: everything others see goes through Ghosted. Everyt
 1. Download `Ghosted-…-Windows-Setup.exe` from the [latest release](https://github.com/jaayala03/ghosted-camera-app/releases/latest) and run it.
    The installer is not code-signed yet, so SmartScreen may warn you: click **More info → Run anyway**.
 2. The installer adds a virtual camera called **Ghosted Camera**. You don't need OBS.
-3. Open Ghosted, then in your call pick **Ghosted Camera** as the camera (in Google Meet: *Settings → Video*).
+3. Open Ghosted: a short guide helps you choose your camera, capture your empty room and try your phrase. Then in your call pick **Ghosted Camera** as the camera (in Google Meet: *Settings → Video*).
 
 ### Linux (x86_64)
 
@@ -100,6 +107,10 @@ app/
   effects/          vanish effects (one class each)
   scenes.py         procedurally generated themed backgrounds
   vcam/             virtual camera output (Windows: Ghosted Camera / OBS, Linux: v4l2loopback)
+  clips.py          clip recorder (MP4 / GIF)
+  tray.py           icon in the notification area
+  guide.py          first-run setup guide
+  system.py         start with the system, single instance
   speech.py         offline phrase detection (Vosk)
   i18n.py           English / Spanish
 packaging/          PyInstaller spec, Windows installer, Linux AppImage
@@ -107,7 +118,7 @@ packaging/          PyInstaller spec, Windows installer, Linux AppImage
 
 ## Privacy
 
-Video and audio are processed locally and never leave your computer. Settings are stored in
+Video and audio are processed locally and never leave your computer. Clips are only recorded when you press the button, and stay in your *Videos/Ghosted* folder. Settings are stored in
 `%APPDATA%\Ghosted` (Windows) or `~/.config/ghosted` (Linux).
 
 ## Support

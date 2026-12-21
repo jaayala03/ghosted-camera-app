@@ -137,6 +137,9 @@ class VideoEngine(QThread):
         self.bg_image: np.ndarray | None = None  # 1280x720 virtual background (image modes)
         self.blur_strength = 6.0
         self.enhancer = Enhancer()
+        self.preview_on = True  # False while the window is hidden (saves the image conversion)
+        self.recorder = None  # clips.ClipRecorder that gets the output frames
+        self.call_active: bool | None = None  # an app is using the virtual camera (None = unknown)
         self._planned: str | None = None  # next effect if "random" (for the automatic background)
         self._auto_from: np.ndarray | None = None  # crossfade between automatic backgrounds
         self._auto_to: np.ndarray | None = None
@@ -253,6 +256,7 @@ class VideoEngine(QThread):
         prof = _Prof()
         plate_key, plate_cache = None, None
         mk = prof.mark if PROFILE else (lambda _n: None)
+        call_check = 0.0
         capture_at = 0.0
         capture_frames: list[np.ndarray] = []
         capture_person = 0.0
@@ -403,9 +407,19 @@ class VideoEngine(QThread):
                     vcam.send(out_v)
                 except Exception:  # noqa: BLE001
                     pass
+                if vcam.knows_receiver:
+                    if now >= call_check:
+                        call_check = now + 10.0
+                        self.call_active = vcam.refresh()
+                    elif vcam.connected:
+                        self.call_active = True
+            rec = self.recorder
+            if rec is not None:
+                rec.push(out_v, now)
 
             mk("fx")
-            self.frame_ready.emit(to_qimage(preview))
+            if self.preview_on:
+                self.frame_ready.emit(to_qimage(preview))
             mk("emit")
             self.status.emit(self.state.value, fps_avg, framer.zoom)
 

@@ -95,6 +95,11 @@ class Config:
     hotkey_return: str = "ctrl+alt+r"
     check_updates: bool = True  # look for a new release on GitHub at startup
     skip_version: str = ""  # a release the user chose to skip
+    onboarded: bool = False  # the setup guide has been shown
+    close_action: str = ""  # closing the window: "" = ask | "tray" | "quit"
+    clip_format: str = "mp4"  # or "gif"
+    clip_watermark: bool = True
+    clip_dir: str = ""  # "" = the user's Videos folder
 
     @classmethod
     def load(cls) -> "Config":
@@ -107,6 +112,7 @@ class Config:
                     ph["es"]["exit"] = data.get("exit_phrases") or ph["es"]["exit"]
                     ph["es"]["return"] = data.get("return_phrases") or ph["es"]["return"]
                     data["phrases"] = ph
+                data.setdefault("onboarded", True)  # updating from a version without the guide
                 known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
                 cfg = cls(**known)
                 for lang, ph in DEFAULT_PHRASES.items():  # new languages

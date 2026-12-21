@@ -62,6 +62,10 @@ Name: "{group}\{#AppName}"; Filename: "{app}\Ghosted.exe"
 Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\Ghosted.exe"; Tasks: desktopicon
 
+[Registry]
+; "Start with the system" is written by the app itself: only clean it up when uninstalling.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Ghosted"; Flags: uninsdeletevalue
+
 [Run]
 ; The Unity Capture filter (MIT) reads the device name from the regsvr32 command line.
 Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\driver\UnityCaptureFilter64.dll"" ""/i:UnityCaptureName={#CamName}"""; StatusMsg: "{cm:RegisterCam}"; Flags: runhidden waituntilterminated

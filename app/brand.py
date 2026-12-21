@@ -8,7 +8,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPixmap, QRadialGradient
 
 APP_NAME = "Ghosted"
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 TAGLINE = "Vanish from your video calls"  # translated with i18n in the UI
 AUTHOR = "jaayala03dev"
 AUTHOR_GITHUB = "https://github.com/jaayala03"

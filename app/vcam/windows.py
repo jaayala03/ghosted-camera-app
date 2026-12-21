@@ -109,6 +109,21 @@ class UnityCaptureOutput(Output):
         self.buf = _view(addr, self.HEADER + self.size)
         return True
 
+    knows_receiver = True
+
+    @property
+    def connected(self) -> bool:
+        return self.buf is not None
+
+    def refresh(self) -> bool:
+        # Our own handles keep the shared memory alive after the call ends: let go and look again.
+        self.close()
+        self._next_try = 0.0
+        if self._open():
+            return True
+        self.close()
+        return False
+
     def send(self, frame: np.ndarray) -> None:
         if not self._open():
             return
@@ -133,6 +148,15 @@ class UnityCaptureOutput(Output):
             if h:
                 k32.CloseHandle(h)
         self.mutex = self.want = self.sent = self.mapping = None
+
+
+def receiver_open() -> bool:
+    """The filter's mutex exists only while some app has the camera open (and we hold no handle to it)."""
+    h = k32.OpenMutexW(SYNCHRONIZE, False, "UnityCapture_Mutx")
+    if not h:
+        return False
+    k32.CloseHandle(h)
+    return True
 
 
 # ---------------------------------------------------------------------- OBS Virtual Camera
